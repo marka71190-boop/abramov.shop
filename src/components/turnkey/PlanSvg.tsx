@@ -1,5 +1,5 @@
 /** План зала сверху: контур с размерами, колонны, зоны, столы. Без хуков — подходит для печати и админки */
-import { bbox, DEFAULT_GAPS, footprint, seatRect, seatSize, TABLE_KINDS, ZONE_KIND, type Placed, type Plan, type Rect, type TableModel, type Zone } from "@/lib/turnkey-geom";
+import { bbox, DEFAULT_GAPS, footprint, seatRect, seatSize, TABLE_KINDS, ZONE_KIND, zoneAreas, zoneM2, type Placed, type Plan, type Rect, type TableModel, type Zone } from "@/lib/turnkey-geom";
 
 export const fmtM = (mm: number) => (mm / 1000).toLocaleString("ru-RU", { maximumFractionDigits: 2 });
 
@@ -37,6 +37,35 @@ export function PlanSvg({ plan, tables, models, print = false, numbers = true, w
   );
 }
 
+/** Список площадей: зал, каждая зона (вложенные — с отступом), сколько остаётся под столы. Без хуков — для страницы и печати */
+export function ZoneAreaList({ plan }: { plan: Pick<Plan, "points" | "zones" | "columns"> }) {
+  if (!plan.zones.length) return null;
+  const a = zoneAreas(plan);
+  const m2 = (mm2: number) => (Math.round(mm2 / 1e5) / 10).toLocaleString("ru-RU");
+  return (
+    <div className="zone-areas">
+      <div className="zone-areas__row zone-areas__row--head">
+        <span>Площадь зала</span>
+        <b>{m2(a.total)} м²</b>
+      </div>
+      {a.rows.map((r) => (
+        <div key={r.id} className="zone-areas__row" style={{ paddingLeft: r.level * 14 }}>
+          <span>
+            <i className="zone-areas__dot" style={{ background: ZONE_KIND[r.kind].color }} />
+            {r.level ? "в т. ч. " : ""}
+            {r.label}
+          </span>
+          <span>{r.m2} м²</span>
+        </div>
+      ))}
+      <div className="zone-areas__row zone-areas__row--head">
+        <span>Остаётся под столы и проходы</span>
+        <b>{m2(a.free)} м²</b>
+      </div>
+    </div>
+  );
+}
+
 /**
  * Зона на плане. VIP-зал — комнатой: толстые стены и проём двери; помещения внутри VIP — подписью сверху,
  * чтобы кальянная и дартс внутри зоны отдыха не закрывали её название.
@@ -69,8 +98,12 @@ export function ZoneShape({ z, font, ink, zones, selected }: { z: Zone; font: nu
         {segs.map(([x1, y1, x2, y2], i) => (
           <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke={selected ? "#fff" : k.color} strokeWidth="5" vectorEffect="non-scaling-stroke" />
         ))}
-        <text x={z.x + 250} y={z.y + font * 1.1} fontSize={font * 1.15} fill={k.color} fontWeight={700}>
+        {/* В углу двумя строками: посередине у стены стоят диваны VIP-стола */}
+        <text x={z.x + 200} y={z.y + font * 1.05} fontSize={font * 0.95} fill={k.color} fontWeight={700}>
           {k.label}
+          <tspan x={z.x + 200} dy="1.2em" fontSize={font * 0.8} fontWeight={400}>
+            {zoneM2(z)} м²
+          </tspan>
         </text>
       </g>
     );
@@ -80,8 +113,12 @@ export function ZoneShape({ z, font, ink, zones, selected }: { z: Zone; font: nu
   return (
     <g>
       <rect x={z.x} y={z.y} width={z.w} height={z.h} fill={k.color} fillOpacity={0.25} stroke={selected ? "#fff" : k.color} strokeWidth={selected ? 3 : 1.5} vectorEffect="non-scaling-stroke" />
-      <text x={z.x + (hasInner ? 200 : z.w / 2)} y={z.y + (hasInner ? font * 1.1 : z.h / 2)} fontSize={font * (z.w < 2500 ? 0.8 : 1)} textAnchor={hasInner ? "start" : "middle"} dominantBaseline="middle" fill={ink}>
+      <text x={z.x + (hasInner ? 200 : z.w / 2)} y={z.y + (hasInner ? font * 1.1 : z.h / 2 - font * 0.55)} fontSize={font * (z.w < 2500 ? 0.8 : 1)} textAnchor={hasInner ? "start" : "middle"} dominantBaseline="middle" fill={ink}>
         {k.label}
+        {/* Площадь — второй строкой */}
+        <tspan x={z.x + (hasInner ? 200 : z.w / 2)} dy="1.25em" fontSize={font * (z.w < 2500 ? 0.7 : 0.85)} opacity={0.8}>
+          {zoneM2(z)} м²
+        </tspan>
       </text>
     </g>
   );

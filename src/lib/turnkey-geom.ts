@@ -81,6 +81,24 @@ export const ZONE_KIND: Record<ZoneKind, { label: string; color: string; w: numb
   DARTS: { label: "Дартс", color: "#c0574f", w: 3500, h: 1600 },
 };
 
+/** Площадь зоны, м² — с одним знаком после запятой: «12,5» */
+export const zoneM2 = (z: Pick<Rect, "w" | "h">) => (Math.round((z.w * z.h) / 1e5) / 10).toLocaleString("ru-RU");
+
+/**
+ * Площади зон для списка: каждая зона, внутри VIP-зала и зоны отдыха — с отступом (они входят в площадь «родителя»),
+ * и сколько остаётся под столы: площадь зала минус зоны верхнего уровня и колонны. м² × 10 — целые, чтобы не копить ошибку.
+ */
+export function zoneAreas(plan: Pick<Plan, "points" | "zones" | "columns">) {
+  const contains = (o: Rect, z: Rect) => o !== z && o.x <= z.x && o.y <= z.y && o.x + o.w >= z.x + z.w && o.y + o.h >= z.y + z.h;
+  const rows = plan.zones.map((z) => {
+    const parents = plan.zones.filter((o) => contains(o, z)).length;
+    return { id: z.id, kind: z.kind, label: ZONE_KIND[z.kind].label, m2: zoneM2(z), level: parents, area: z.w * z.h };
+  });
+  const occupied = rows.filter((r) => r.level === 0).reduce((a, r) => a + r.area, 0) + plan.columns.reduce((a, c) => a + c.w * c.h, 0);
+  const total = polygonArea(plan.points);
+  return { rows, total, free: Math.max(0, total - occupied) };
+}
+
 /** Игровое поле и габариты типовых столов (габарит — по внешнему краю бортов) */
 export const TABLE_KINDS: Record<TableKind, { label: string; field: string; length: number; width: number; cloth: string; pockets: "narrow" | "wide" }> = {
   RB12: { label: "Русский бильярд 12 футов", field: "3550 × 1775 мм", length: 3830, width: 2060, cloth: "#1f6b45", pockets: "narrow" },

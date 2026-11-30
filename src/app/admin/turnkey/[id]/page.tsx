@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { PlanSvg } from "@/components/turnkey/PlanSvg";
+import { PlanSvg, ZoneAreaList } from "@/components/turnkey/PlanSvg";
 import { db, schema as s } from "@/db";
 import { fmtDateTime, prettyPhone, rub } from "@/lib/format";
 import type { EstimateLine } from "@/lib/turnkey-config";
@@ -69,6 +69,9 @@ export default async function TurnkeyRequestAdmin({ params }: { params: Promise<
       </div>
       <div className="panel">
         <PlanSvg plan={r.plan as Plan} tables={tables} models={models} wall={(await getTurnkey()).gaps.wall} />
+        <div style={{ marginTop: 10, maxWidth: 420 }}>
+          <ZoneAreaList plan={r.plan as Plan} />
+        </div>
         <div className="small muted" style={{ marginTop: 8 }}>
           Зал {(r.area / 100).toLocaleString("ru-RU")} м² · потолок {((r.plan as Plan).ceiling / 1000).toLocaleString("ru-RU")} м · между столами {(r.tableGap / 1000).toLocaleString("ru-RU")} м ·{" "}
           {models.map((m) => `${m.name}: ${tables.filter((t) => t.modelId === m.id).length}`).join(", ")}

@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { PlanSvg } from "@/components/turnkey/PlanSvg";
+import { PlanSvg, ZoneAreaList } from "@/components/turnkey/PlanSvg";
 import { db, schema as s } from "@/db";
 import { fmtDate, rub } from "@/lib/format";
 import { getTurnkey } from "@/lib/turnkey";
@@ -40,6 +40,9 @@ export default async function TurnkeyRequestPage({ params }: { params: Promise<{
       <div className="grid-2 turnkey-result">
         <div className="panel">
           <PlanSvg plan={r.plan as Plan} tables={r.tables as Placed[]} models={r.models as TableModel[]} wall={cfg.gaps.wall} />
+          <div style={{ marginTop: 10, maxWidth: 420 }}>
+            <ZoneAreaList plan={r.plan as Plan} />
+          </div>
           <div className="small muted" style={{ marginTop: 8 }}>
             Зал {(r.area / 100).toLocaleString("ru-RU")} м² · столов: {r.tableCount} · между столами {(r.tableGap / 1000).toLocaleString("ru-RU")} м
             {r.budget ? ` · ваш бюджет ${r.budget.toLocaleString("ru-RU")} ₽` : ""}

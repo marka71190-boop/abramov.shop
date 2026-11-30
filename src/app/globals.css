@@ -8333,3 +8333,26 @@ html.is-app .bcard__install {
     transition: none;
   }
 }
+
+/* ---------- Клуб под ключ: площади зон ---------- */
+.zone-areas {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+.zone-areas__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.zone-areas__row--head {
+  font-weight: 600;
+}
+.zone-areas__dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  margin-right: 6px;
+  vertical-align: 0;
+}

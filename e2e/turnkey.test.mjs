@@ -30,6 +30,16 @@ test("клуб под ключ: диваны у столов и VIP-зал ст�
   await p.getByLabel("Длина, м").blur();
   await p.getByLabel("Ширина, м").fill("14");
   await p.getByLabel("Ширина, м").blur();
+  // Ручная зона: площадь видна на плане и в списке, меняется при изменении размера
+  await p.click("button:has-text('+ Бар')");
+  await p.waitForSelector(".zone-areas");
+  assert.match(await p.locator(".zone-areas").innerText(), /Бар\s+12,5 м²/);
+  assert.match(await p.locator(".zone-areas").innerText(), /Площадь зала\s+336 м²/);
+  assert.match(await p.locator(".zone-areas").innerText(), /Остаётся под столы и проходы\s+323,5 м²/);
+  assert.ok((await p.locator(".turnkey__stage svg").first().innerHTML()).includes("12,5 м²"), "площадь подписана на плане");
+  if (process.env.E2E_SHOTS) await p.locator(".turnkey__body").screenshot({ path: `${process.env.E2E_SHOTS}/turnkey-bar.png` });
+  await p.click("button:has-text('Удалить зону')");
+  assert.equal(await p.locator(".zone-areas").count(), 0);
   await p.click("button:has-text('Дальше: столы')");
 
   await p.getByLabel("Сколько: Русский бильярд 12 футов").selectOption("max");
@@ -48,8 +58,12 @@ test("клуб под ключ: диваны у столов и VIP-зал ст�
   assert.match(meta, /в VIP — 1/);
   assert.match(meta, new RegExp(`мест для гостей: ${tables * 4}`), "у каждого стола диваны на 4 гостей");
   const svg = await p.locator(".turnkey__stage svg").first().innerHTML();
-  if (process.env.E2E_SHOTS) await p.locator(".turnkey__stage").screenshot({ path: `${process.env.E2E_SHOTS}/turnkey-plan.png` });
+  if (process.env.E2E_SHOTS) await p.locator(".turnkey__body").screenshot({ path: `${process.env.E2E_SHOTS}/turnkey-plan.png` });
   for (const label of ["VIP-зал", "Санузел", "Зона отдыха", "Кальянная", "Дартс"]) assert.ok(svg.includes(label), `на плане: ${label}`);
+  const areas = await p.locator(".zone-areas").innerText();
+  assert.match(areas, /VIP-зал\s+[\d,]+ м²/);
+  assert.match(areas, /в т\. ч\. Санузел\s+3,3 м²/);
+  assert.match(areas, /в т\. ч\. Кальянная\s+5 м²/);
   // Нарушений отступов нет
   assert.equal(await p.locator("text=/Стол \\d+: /").count(), 0, "все столы и диваны стоят по нормам");
 

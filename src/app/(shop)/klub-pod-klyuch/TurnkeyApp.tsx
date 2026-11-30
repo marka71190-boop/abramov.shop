@@ -3,6 +3,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { PlanEditor, type Sel } from "@/components/turnkey/PlanEditor";
+import { ZoneAreaList } from "@/components/turnkey/PlanSvg";
 import { rub } from "@/lib/format";
 import { goal } from "@/lib/track";
 import { estimate, type TurnkeyConfig } from "@/lib/turnkey-config";
@@ -349,6 +350,7 @@ export function TurnkeyApp({ cfg, user }: { cfg: TurnkeyConfig; user: { name: st
                   </button>
                 )}
               </div>
+              <ZoneAreaList plan={plan} />
               <button type="button" className="btn btn--gold" disabled={plan.points.length < 3 || !!drawing} onClick={() => setStep(2)}>
                 Дальше: столы →
               </button>
@@ -521,6 +523,7 @@ export function TurnkeyApp({ cfg, user }: { cfg: TurnkeyConfig; user: { name: st
                   </div>
                 </div>
               )}
+              <ZoneAreaList plan={plan} />
               <button type="button" className="btn btn--gold" disabled={!tables.length} onClick={() => (setStep(3), setView("3d"))}>
                 Дальше: 3D и смета →
               </button>
@@ -602,6 +605,7 @@ function Summary({
           <b>{est.total ? rub(est.total) : <span className="small">рассчитает менеджер</span>}</b>
         </div>
       </div>
+      <ZoneAreaList plan={plan} />
       <p className="small muted" style={{ margin: 0 }}>
         {cfg.note}
       </p>

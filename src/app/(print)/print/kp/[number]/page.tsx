@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { Logo } from "@/components/Logo";
-import { PlanSvg } from "@/components/turnkey/PlanSvg";
+import { PlanSvg, ZoneAreaList } from "@/components/turnkey/PlanSvg";
 import { db, schema as s } from "@/db";
 import { fmtDate, prettyPhone, rub } from "@/lib/format";
 import { getSettings } from "@/lib/settings";
@@ -60,6 +60,7 @@ export default async function KpPage({ params, searchParams }: { params: Promise
         <div className="kp__plan">
           <PlanSvg plan={plan} tables={tables} models={models} print wall={cfg.gaps.wall} />
         </div>
+        <ZoneAreaList plan={plan} />
         <div className="kp__legend">
           {used.map((m) => (
             <span key={m.id}>
