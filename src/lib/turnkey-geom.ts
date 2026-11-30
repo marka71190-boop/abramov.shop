@@ -5,7 +5,9 @@
  * Правила расстановки:
  *   • от борта стола до стены, колонны или служебной зоны — не меньше wall (по умолчанию 1,5 м — длина кия);
  *   • между бортами соседних столов — не меньше table (зона удара общая: игроки за соседними столами
- *     редко бьют одновременно с одной стороны, поэтому меньше двух длин кия).
+ *     редко бьют одновременно с одной стороны, поэтому меньше двух длин кия);
+ *   • диваны со столиком для гостей стола — за зоной удара: от борта любого стола не ближе wall, как стена;
+ *   • VIP-зал — отдельная комната со своими столами; столы общего зала держат от его стен отступ wall.
  */
 
 export interface Pt {
@@ -18,10 +20,14 @@ export interface Rect {
   w: number;
   h: number;
 }
-export type ZoneKind = "BAR" | "ENTRANCE" | "LOUNGE" | "OTHER";
+export type ZoneKind = "BAR" | "ENTRANCE" | "LOUNGE" | "OTHER" | "VIP" | "WC" | "HOOKAH" | "DARTS";
 export interface Zone extends Rect {
   id: string;
   kind: ZoneKind;
+  /** Зону поставила программа (VIP-зал и всё, что в нём): при новой расстановке она пересоздаётся */
+  auto?: boolean;
+  /** Дверь VIP-зала: на какой стене (0 — сверху, 1 — справа, 2 — снизу, 3 — слева) */
+  door?: 0 | 1 | 2 | 3;
 }
 export interface Column extends Rect {
   id: string;
@@ -52,6 +58,12 @@ export interface Placed {
   x: number; // центр
   y: number;
   rot: 0 | 90; // 0 — длинной стороной вдоль X
+  /** Гостевые места у стола: диван(ы) и столик. 0 или нет — без мест */
+  seats?: number;
+  /** С какой стороны стола диваны: 0 — сверху, 1 — справа, 2 — снизу, 3 — слева (на плане) */
+  seatSide?: 0 | 1 | 2 | 3;
+  /** Стол стоит в VIP-зале */
+  vip?: boolean;
 }
 export interface Gaps {
   wall: number;
@@ -63,6 +75,10 @@ export const ZONE_KIND: Record<ZoneKind, { label: string; color: string; w: numb
   ENTRANCE: { label: "Вход", color: "#5b8bd9", w: 2000, h: 2000 },
   LOUNGE: { label: "Зона отдыха", color: "#7a9a5b", w: 4000, h: 3000 },
   OTHER: { label: "Служебная зона", color: "#8a8a92", w: 3000, h: 2000 },
+  VIP: { label: "VIP-зал", color: "#dcbf83", w: 8000, h: 8000 },
+  WC: { label: "Санузел", color: "#6f9fb8", w: 1500, h: 2200 },
+  HOOKAH: { label: "Кальянная", color: "#a46bb8", w: 2000, h: 2500 },
+  DARTS: { label: "Дартс", color: "#c0574f", w: 3500, h: 1600 },
 };
 
 /** Игровое поле и габариты типовых столов (габарит — по внешнему краю бортов) */
@@ -165,16 +181,32 @@ export function footprint(t: Pick<Placed, "x" | "y" | "rot">, m: Pick<TableModel
   return { x: t.x - w / 2, y: t.y - h / 2, w, h };
 }
 
-export type Problem = "wall" | "table" | "obstacle" | null;
+export type Problem = "wall" | "table" | "obstacle" | "seat" | null;
 
-/** Почему стол стоит неправильно (null — всё хорошо) */
-export function tableProblem(r: Rect, plan: Plan, others: Rect[], gaps: Gaps, box?: Rect): Problem {
+const inside = (a: Rect, b: Rect) => a.x >= b.x - 0.5 && a.y >= b.y - 0.5 && a.x + a.w <= b.x + b.w + 0.5 && a.y + a.h <= b.y + b.h + 0.5;
+
+/**
+ * Почему стол стоит неправильно (null — всё хорошо).
+ * seats — диваны гостей других столов: стол держит от них отступ wall, как от стены.
+ * vip — стол стоит в VIP-зале: должен быть внутри его стен с отступом wall; остальные держат отступ от стен VIP.
+ */
+export function tableProblem(r: Rect, plan: Plan, others: Rect[], gaps: Gaps, box?: Rect, seats: Rect[] = [], vip = false): Problem {
   // Сначала дешёвые проверки, многоугольник — в конце
   const z = expand(r, gaps.wall);
   if (box && (z.x < box.x || z.y < box.y || z.x + z.w > box.x + box.w || z.y + z.h > box.y + box.h)) return "wall";
   for (const o of others) if (rectDist(r, o) < gaps.table) return "table";
+  for (const o of seats) if (overlaps(r, o) || rectDist(r, o) < gaps.wall - 1) return "obstacle";
   for (const o of plan.columns) if (overlaps(r, o) || rectDist(r, o) < gaps.wall) return "obstacle";
-  for (const o of plan.zones) if (overlaps(r, o) || rectDist(r, o) < gaps.wall) return "obstacle";
+  let inVip = false;
+  for (const o of plan.zones) {
+    if (o.kind === "VIP") {
+      if (vip && inside(z, o)) inVip = true;
+      else if (overlaps(r, o) || rectDist(r, o) < gaps.wall) return "obstacle";
+      continue;
+    }
+    if (overlaps(r, o) || rectDist(r, o) < gaps.wall) return "obstacle";
+  }
+  if (vip && !inVip) return "wall";
   if (!rectInPolygon(r, plan.points)) return "wall";
   if (!rectInPolygon(z, plan.points)) return "wall";
   return null;
@@ -183,23 +215,90 @@ export function tableProblem(r: Rect, plan: Plan, others: Rect[], gaps: Gaps, bo
 export const PROBLEM_TEXT: Record<Exclude<Problem, null>, string> = {
   wall: "мало места до стены",
   table: "слишком близко к другому столу",
-  obstacle: "мешает колонна или зона",
+  obstacle: "мешает колонна, зона или диваны",
+  seat: "диванам для гостей не хватает места",
 };
+
+// ---------------- Места для гостей: диваны и столик у стола
+
+const SOFA_D = 850; // глубина дивана, мм
+const COFFEE_D = 550; // столик
+const SEAT_PER = 650; // мм дивана на одного гостя
+
+/**
+ * Габарит группы мест: len — вдоль стороны стола, depth — от стола.
+ * До 4 гостей — диван и столик перед ним, больше — два дивана друг напротив друга со столиком между ними.
+ */
+export function seatSize(n: number) {
+  const k = Math.max(2, Math.min(12, Math.round(n)));
+  const row = k <= 4 ? k : Math.ceil(k / 2);
+  const len = Math.max(1600, row * SEAT_PER + 300);
+  const depth = k <= 4 ? SOFA_D + 200 + COFFEE_D : SOFA_D * 2 + 300 * 2 + COFFEE_D;
+  return { len, depth, sofas: k <= 4 ? 1 : 2, sofaDepth: SOFA_D, coffeeDepth: COFFEE_D };
+}
+
+/** Где стоят диваны стола: прямоугольник группы — за зоной удара, через wall от борта */
+export function seatRect(t: Pick<Placed, "x" | "y" | "rot" | "seats" | "seatSide">, m: Pick<TableModel, "length" | "width">, gaps: Pick<Gaps, "wall">): Rect | null {
+  if (!t.seats || t.seats < 2) return null;
+  const r = footprint(t, m);
+  const { len, depth } = seatSize(t.seats);
+  const side = t.seatSide ?? (t.rot === 0 ? 2 : 1);
+  const c = gaps.wall;
+  if (side === 0) return { x: t.x - len / 2, y: r.y - c - depth, w: len, h: depth };
+  if (side === 2) return { x: t.x - len / 2, y: r.y + r.h + c, w: len, h: depth };
+  if (side === 1) return { x: r.x + r.w + c, y: t.y - len / 2, w: depth, h: len };
+  return { x: r.x - c - depth, y: t.y - len / 2, w: depth, h: len };
+}
+
+/** Нельзя поставить диваны здесь: вне зала, на колонне, зоне, чужих диванах или в зоне удара столов */
+export function seatProblem(s: Rect, plan: Plan, tableRects: Rect[], otherSeats: Rect[], gaps: Gaps, vip = false): boolean {
+  for (const o of otherSeats) if (overlaps(s, o)) return true;
+  for (const o of tableRects) if (overlaps(s, o) || rectDist(s, o) < gaps.wall - 1) return true;
+  for (const o of plan.columns) if (overlaps(s, o)) return true;
+  let inVip = false;
+  for (const z of plan.zones) {
+    if (z.kind === "VIP") {
+      if (vip && inside(s, z)) inVip = true;
+      else if (overlaps(s, z)) return true;
+      continue;
+    }
+    if (overlaps(s, z)) return true;
+  }
+  if (vip && !inVip) return true;
+  return !rectInPolygon(s, plan.points);
+}
+
+/** Стороны, с которых пробуем поставить диваны: сначала длинные стороны стола */
+const sidesFor = (rot: 0 | 90): (0 | 1 | 2 | 3)[] => (rot === 0 ? [2, 0, 1, 3] : [1, 3, 2, 0]);
+
+/** Подобрать сторону для диванов стола; null — места нет ни с одной стороны */
+export function fitSeat(t: Placed, m: TableModel, plan: Plan, tableRects: Rect[], seatRects: Rect[], gaps: Gaps): { side: 0 | 1 | 2 | 3; rect: Rect } | null {
+  const sides = [t.seatSide, ...sidesFor(t.rot)].filter((x, i, a): x is 0 | 1 | 2 | 3 => x != null && a.indexOf(x) === i);
+  for (const side of sides) {
+    const rect = seatRect({ ...t, seatSide: side }, m, gaps);
+    if (rect && !seatProblem(rect, plan, tableRects, seatRects, gaps, !!t.vip)) return { side, rect };
+  }
+  return null;
+}
 
 export function checkLayout(plan: Plan, tables: Placed[], models: TableModel[], gaps: Gaps) {
   const rects = tables.map((t) => {
     const m = models.find((x) => x.id === t.modelId);
     return m ? footprint(t, m) : null;
   });
-  return tables.map((t, i) => {
+  const seats = tables.map((t) => {
+    const m = models.find((x) => x.id === t.modelId);
+    return m ? seatRect(t, m, gaps) : null;
+  });
+  const but = <T,>(list: (T | null)[], i: number) => list.filter((x, j): x is T => !!x && j !== i);
+  return tables.map((t, i): Problem => {
     const r = rects[i];
-    if (!r) return "wall" as Problem;
-    return tableProblem(
-      r,
-      plan,
-      rects.filter((x, j): x is Rect => !!x && j !== i),
-      gaps,
-    );
+    if (!r) return "wall";
+    const p = tableProblem(r, plan, but(rects, i), gaps, undefined, but(seats, i), !!t.vip);
+    if (p) return p;
+    const s = seats[i];
+    if (s && seatProblem(s, plan, but(rects, i), but(seats, i), gaps, !!t.vip)) return "seat";
+    return null;
   });
 }
 
@@ -208,6 +307,12 @@ export function checkLayout(plan: Plan, tables: Placed[], models: TableModel[], 
 export interface Want {
   modelId: string;
   count: number | "max";
+}
+
+/** Что ещё учесть при расстановке: гостей у каждого стола и уже стоящие столы (VIP-зал) */
+export interface LayoutOpts {
+  seats?: number;
+  fixed?: Placed[];
 }
 
 interface Strategy {
@@ -219,16 +324,43 @@ interface Strategy {
 
 const STEP = 100;
 
-function greedy(plan: Plan, want: Want[], models: TableModel[], gaps: Gaps, s: Strategy) {
+/** Общее для обоих способов: стоящие столы и их диваны, попытка поставить стол вместе с диванами */
+function board(plan: Plan, models: TableModel[], gaps: Gaps, opts: LayoutOpts) {
+  const rects: Rect[] = [];
+  const seats: Rect[] = [];
+  for (const f of opts.fixed ?? []) {
+    const m = models.find((x) => x.id === f.modelId);
+    if (!m) continue;
+    rects.push(footprint(f, m));
+    const s = seatRect(f, m, gaps);
+    if (s) seats.push(s);
+  }
+  const n = opts.seats && opts.seats >= 2 ? opts.seats : 0;
+  /** Поставить стол (и его диваны), если можно; вернуть стол или null */
+  const tryPut = (m: TableModel, x: number, y: number, rot: 0 | 90, box: Rect, extraRects: Rect[] = [], extraSeats: Rect[] = []): { t: Placed; r: Rect; s: Rect | null } | null => {
+    const t: Placed = { id: "", modelId: m.id, x, y, rot };
+    const r = footprint(t, m);
+    const allRects = extraRects.length ? [...rects, ...extraRects] : rects;
+    const allSeats = extraSeats.length ? [...seats, ...extraSeats] : seats;
+    if (tableProblem(r, plan, allRects, gaps, box, allSeats)) return null;
+    if (!n) return { t, r, s: null };
+    const fit = fitSeat({ ...t, seats: n }, m, plan, [...allRects, r], allSeats, gaps);
+    if (!fit) return null;
+    return { t: { ...t, seats: n, seatSide: fit.side }, r, s: fit.rect };
+  };
+  return { rects, seats, tryPut, n };
+}
+
+function greedy(plan: Plan, want: Want[], models: TableModel[], gaps: Gaps, s: Strategy, opts: LayoutOpts = {}) {
   const box = bbox(plan.points);
   const placed: Placed[] = [];
-  const rects: Rect[] = [];
+  const b = board(plan, models, gaps, opts);
   const left = new Map(want.map((w) => [w.modelId, w.count === "max" ? Infinity : w.count]));
   // Сначала точные количества, потом «сколько влезет»; внутри — большие столы первыми
-  const order = [...want].sort((a, b) => {
+  const order = [...want].sort((a, b2) => {
     const ma = models.find((m) => m.id === a.modelId)!;
-    const mb = models.find((m) => m.id === b.modelId)!;
-    return (a.count === "max" ? 1 : 0) - (b.count === "max" ? 1 : 0) || mb.length * mb.width - ma.length * ma.width;
+    const mb = models.find((m) => m.id === b2.modelId)!;
+    return (a.count === "max" ? 1 : 0) - (b2.count === "max" ? 1 : 0) || mb.length * mb.width - ma.length * ma.width;
   });
   const xs: number[] = [];
   const ys: number[] = [];
@@ -244,15 +376,13 @@ function greedy(plan: Plan, want: Want[], models: TableModel[], gaps: Gaps, s: S
     if (!m) continue;
     for (const a of outer) {
       if ((left.get(w.modelId) ?? 0) <= 0) break;
-      for (const b of inner) {
+      for (const c of inner) {
         if ((left.get(w.modelId) ?? 0) <= 0) break;
-        const cx = s.cols ? a : b;
-        const cy = s.cols ? b : a;
-        const t = { x: cx, y: cy, rot: s.rot };
-        const r = footprint(t, m);
-        if (tableProblem(r, plan, rects, gaps, box)) continue;
-        placed.push({ id: `t${++id}`, modelId: m.id, ...t });
-        rects.push(r);
+        const got = b.tryPut(m, s.cols ? a : c, s.cols ? c : a, s.rot, box);
+        if (!got) continue;
+        placed.push({ ...got.t, id: `t${++id}` });
+        b.rects.push(got.r);
+        if (got.s) b.seats.push(got.s);
         left.set(w.modelId, (left.get(w.modelId) ?? 0) - 1);
       }
     }
@@ -262,18 +392,20 @@ function greedy(plan: Plan, want: Want[], models: TableModel[], gaps: Gaps, s: S
 
 /**
  * Расстановка «сеткой»: столы одного типа стоят рядами с одинаковым шагом — так выглядят настоящие клубы.
- * Подбираем сдвиг сетки, при котором влезает больше всего столов.
+ * Подбираем сдвиг сетки, при котором влезает больше всего столов. С диванами шаг между рядами больше:
+ * зона удара, диваны, ещё одна зона удара.
  */
-function lattice(plan: Plan, want: Want[], models: TableModel[], gaps: Gaps, rot: 0 | 90) {
+function lattice(plan: Plan, want: Want[], models: TableModel[], gaps: Gaps, rot: 0 | 90, opts: LayoutOpts = {}) {
   const box = bbox(plan.points);
   const placed: Placed[] = [];
-  const rects: Rect[] = [];
+  const b = board(plan, models, gaps, opts);
   // Сначала точные количества, потом «сколько влезет»; внутри — крупные первыми
   const area = (w: Want) => {
     const m = models.find((x) => x.id === w.modelId);
     return m ? m.length * m.width : 0;
   };
-  const order = [...want].sort((a, b) => (a.count === "max" ? 1 : 0) - (b.count === "max" ? 1 : 0) || area(b) - area(a));
+  const order = [...want].sort((a, c) => (a.count === "max" ? 1 : 0) - (c.count === "max" ? 1 : 0) || area(c) - area(a));
+  const seatGap = b.n ? 2 * gaps.wall + seatSize(b.n).depth : 0;
   let id = 0;
   for (const w of order) {
     const m = models.find((x) => x.id === w.modelId);
@@ -281,67 +413,73 @@ function lattice(plan: Plan, want: Want[], models: TableModel[], gaps: Gaps, rot
     const need = w.count === "max" ? Infinity : w.count;
     const tw = rot === 0 ? m.length : m.width;
     const th = rot === 0 ? m.width : m.length;
-    const px = tw + gaps.table;
-    const py = th + gaps.table;
-    let best: Placed[] = [];
-    let bestRects: Rect[] = [];
+    // Диваны стоят у длинной стороны: между рядами (rot 0) или между колонками (rot 90)
+    const px = tw + Math.max(gaps.table, rot === 90 ? seatGap : 0);
+    const py = th + Math.max(gaps.table, rot === 0 ? seatGap : 0);
+    let best: { t: Placed; r: Rect; s: Rect | null }[] = [];
     for (let ox = 0; ox < px; ox += STEP)
       for (let oy = 0; oy < py; oy += STEP) {
-        const got: Placed[] = [];
-        const gotRects: Rect[] = [];
+        const got: { t: Placed; r: Rect; s: Rect | null }[] = [];
         for (let y = box.y + oy + th / 2; y <= box.y + box.h; y += py) {
           for (let x = box.x + ox + tw / 2; x <= box.x + box.w; x += px) {
             if (got.length >= need) break;
-            const t = { x, y, rot };
-            const r = footprint(t, m);
-            if (tableProblem(r, plan, [...rects, ...gotRects], gaps, box)) continue;
-            got.push({ id: "", modelId: m.id, ...t });
-            gotRects.push(r);
+            const one = b.tryPut(
+              m,
+              x,
+              y,
+              rot,
+              box,
+              got.map((g) => g.r),
+              got.map((g) => g.s).filter((q): q is Rect => !!q),
+            );
+            if (one) got.push(one);
           }
           if (got.length >= need) break;
         }
         if (got.length > best.length) {
           best = got;
-          bestRects = gotRects;
           if (best.length >= need) break;
         }
       }
-    for (const t of best) placed.push({ ...t, id: `t${++id}` });
-    rects.push(...bestRects);
+    for (const g of best) {
+      placed.push({ ...g.t, id: `t${++id}` });
+      b.rects.push(g.r);
+      if (g.s) b.seats.push(g.s);
+    }
   }
   return placed;
 }
 
-/** Сдвинуть всю расстановку к центру свободного места — так красивее и ровнее проходы */
-function centerLayout(plan: Plan, tables: Placed[], models: TableModel[], gaps: Gaps) {
+/** Сдвинуть расстановку к центру свободного места — так красивее и ровнее проходы (столы VIP не трогаем) */
+function centerLayout(plan: Plan, tables: Placed[], models: TableModel[], gaps: Gaps, fixed: Placed[] = []) {
   if (!tables.length) return tables;
   const ok = (dx: number, dy: number) => {
     const moved = tables.map((t) => ({ ...t, x: t.x + dx, y: t.y + dy }));
-    return checkLayout(plan, moved, models, gaps).every((p) => !p);
+    return checkLayout(plan, [...fixed, ...moved], models, gaps).every((p) => !p);
   };
   const reach = (sx: number, sy: number) => {
-    let lo = 0;
     let hi = 0;
     for (let d = STEP; d <= 20000; d += STEP) {
       if (!ok(sx * d, sy * d)) break;
       hi = d;
     }
-    return { lo, hi };
+    return hi;
   };
-  const right = reach(1, 0).hi;
-  const leftR = reach(-1, 0).hi;
-  const dx = Math.round((right - leftR) / 2 / 50) * 50;
-  const down = reach(0, 1).hi;
-  const up = reach(0, -1).hi;
-  const dy = Math.round((down - up) / 2 / 50) * 50;
+  const dx = Math.round((reach(1, 0) - reach(-1, 0)) / 2 / 50) * 50;
+  const dy = Math.round((reach(0, 1) - reach(0, -1)) / 2 / 50) * 50;
   if (ok(dx, dy)) return tables.map((t) => ({ ...t, x: t.x + dx, y: t.y + dy }));
   if (ok(dx, 0)) return tables.map((t) => ({ ...t, x: t.x + dx }));
   if (ok(0, dy)) return tables.map((t) => ({ ...t, y: t.y + dy }));
   return tables;
 }
 
+/** Быстрая оценка: сколько столов войдёт (один проход) — для выбора места под VIP-зал */
+export function quickCount(plan: Plan, want: Want[], models: TableModel[], gaps: Gaps, opts: LayoutOpts = {}) {
+  return Math.max(...([0, 90] as const).map((rot) => greedy(plan, want, models, gaps, { rot, cols: false, flipX: false, flipY: false }, opts).length));
+}
+
 /** Несколько вариантов расстановки — лучшие сверху, без повторов по количеству и ориентации */
-export function autoLayouts(plan: Plan, want: Want[], models: TableModel[], gaps: Gaps, limit = 3) {
+export function autoLayouts(plan: Plan, want: Want[], models: TableModel[], gaps: Gaps, limit = 3, opts: LayoutOpts = {}) {
   if (plan.points.length < 3 || !want.length) return [];
   const results: { tables: Placed[]; rot: 0 | 90; score: number }[] = [];
   const score = (tables: Placed[], bonus = 0) =>
@@ -351,14 +489,14 @@ export function autoLayouts(plan: Plan, want: Want[], models: TableModel[], gaps
     }, 0) + bonus;
   // Ровная сетка — предпочтительнее при том же числе столов
   for (const rot of [0, 90] as const) {
-    const tables = lattice(plan, want, models, gaps, rot);
+    const tables = lattice(plan, want, models, gaps, rot, opts);
     results.push({ tables, rot, score: score(tables, 500) });
   }
   for (const rot of [0, 90] as const)
     for (const cols of [false, true])
       for (const flipX of [false, true])
         for (const flipY of [false, true]) {
-          const tables = greedy(plan, want, models, gaps, { rot, cols, flipX, flipY });
+          const tables = greedy(plan, want, models, gaps, { rot, cols, flipX, flipY }, opts);
           // Больше столов — лучше; при равенстве — больше крупных столов
           results.push({ tables, rot, score: score(tables) });
         }
@@ -368,20 +506,20 @@ export function autoLayouts(plan: Plan, want: Want[], models: TableModel[], gaps
     if (out.length >= limit) break;
     const key = `${r.tables.length}-${r.rot}`;
     if (out.some((o) => `${o.count}-${o.rot}` === key)) continue;
-    out.push({ tables: centerLayout(plan, r.tables, models, gaps), count: r.tables.length, rot: r.rot });
+    out.push({ tables: centerLayout(plan, r.tables, models, gaps, opts.fixed), count: r.tables.length, rot: r.rot });
   }
   return out;
 }
 
-/** Найти свободное место для ещё одного стола */
-export function findSpot(plan: Plan, tables: Placed[], model: TableModel, models: TableModel[], gaps: Gaps): Placed | null {
-  const rects = tables.map((t) => footprint(t, models.find((m) => m.id === t.modelId)!));
+/** Найти свободное место для ещё одного стола (seats — сразу с диванами для гостей) */
+export function findSpot(plan: Plan, tables: Placed[], model: TableModel, models: TableModel[], gaps: Gaps, seats = 0): Placed | null {
   const box = bbox(plan.points);
+  const b = board(plan, models, gaps, { seats, fixed: tables });
   for (const rot of [0, 90] as const)
     for (let y = box.y; y <= box.y + box.h; y += STEP)
       for (let x = box.x; x <= box.x + box.w; x += STEP) {
-        const r = footprint({ x, y, rot }, model);
-        if (!tableProblem(r, plan, rects, gaps, box)) return { id: `t${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`, modelId: model.id, x, y, rot };
+        const got = b.tryPut(model, x, y, rot, box);
+        if (got) return { ...got.t, id: `t${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}` };
       }
   return null;
 }
@@ -417,6 +555,15 @@ export function sanePlan(raw: unknown): Plan | null {
   const zones = (Array.isArray(p.zones) ? p.zones : [])
     .filter((z) => rect(z) && z.kind in ZONE_KIND)
     .slice(0, 50)
-    .map((z, i) => ({ id: `z${i}`, kind: z.kind, x: z.x, y: z.y, w: z.w, h: z.h }));
+    .map((z, i) => ({
+      id: `z${i}`,
+      kind: z.kind,
+      x: z.x,
+      y: z.y,
+      w: z.w,
+      h: z.h,
+      ...(z.auto === true ? { auto: true } : {}),
+      ...(z.door === 0 || z.door === 1 || z.door === 2 || z.door === 3 ? { door: z.door } : {}),
+    }));
   return { points: pts, columns, zones, ceiling: num(p.ceiling, 2000, 10000) ? Math.round(p.ceiling!) : 3000 };
 }

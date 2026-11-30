@@ -23,7 +23,19 @@ const In = z.object({
   budget: z.number().int().min(0).max(100_000_000_000).nullish(),
   tableGap: z.number().int().min(0).max(4000).optional(),
   plan: z.unknown(),
-  tables: z.array(z.object({ modelId: z.string().max(20), x: z.number().finite(), y: z.number().finite(), rot: z.union([z.literal(0), z.literal(90)]) })).max(200),
+  tables: z
+    .array(
+      z.object({
+        modelId: z.string().max(20),
+        x: z.number().finite(),
+        y: z.number().finite(),
+        rot: z.union([z.literal(0), z.literal(90)]),
+        seats: z.number().int().min(0).max(12).optional(),
+        seatSide: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]).optional(),
+        vip: z.boolean().optional(),
+      }),
+    )
+    .max(200),
 });
 
 export async function createTurnkeyAction(raw: unknown): Promise<{ number?: string; error?: string }> {
@@ -46,10 +58,18 @@ export async function createTurnkeyAction(raw: unknown): Promise<{ number?: stri
   if (!plan) return { error: "План зала не получился — нарисуйте контур ещё раз" };
   const tables: Placed[] = d.tables
     .filter((t) => cfg.models.some((m) => m.id === t.modelId && m.active))
-    .map((t, i) => ({ id: `t${i + 1}`, modelId: t.modelId, x: Math.round(t.x), y: Math.round(t.y), rot: t.rot }));
+    .map((t, i) => ({
+      id: `t${i + 1}`,
+      modelId: t.modelId,
+      x: Math.round(t.x),
+      y: Math.round(t.y),
+      rot: t.rot,
+      ...(t.seats && t.seats >= 2 ? { seats: t.seats, seatSide: t.seatSide ?? (t.rot === 0 ? 2 : 1) } : {}),
+      ...(t.vip ? { vip: true } : {}),
+    }));
   if (!tables.length) return { error: "Поставьте хотя бы один стол" };
   // Цены — по текущему прайсу, не из браузера
-  const est = estimate(tables, cfg);
+  const est = estimate(tables, cfg, plan);
   const area = Math.round(polygonArea(plan.points) / 10_000); // мм² → м² × 100
   // Расстояние между столами: выбор клиента, но не меньше минимума магазина
   const tableGap = Math.max(cfg.gaps.table, d.tableGap ?? cfg.gaps.table);
@@ -66,7 +86,15 @@ export async function createTurnkeyAction(raw: unknown): Promise<{ number?: stri
       phone,
       email: d.email,
       city: d.city,
-      comment: [d.comment, problems ? `⚠️ Столов с нарушением отступов: ${problems}` : ""].filter(Boolean).join("\n") || null,
+      comment:
+        [
+          d.comment,
+          problems ? `⚠️ Столов с нарушением отступов: ${problems}` : "",
+          plan.zones.some((z) => z.kind === "VIP") ? `VIP-зал: ${tables.filter((t) => t.vip).length} стол., ${[["WC", "санузел"], ["LOUNGE", "зона отдыха"], ["HOOKAH", "кальянная"], ["DARTS", "дартс"]].filter(([k]) => plan.zones.some((z) => z.auto && z.kind === k)).map(([, l]) => l).join(", ") || "без доп. помещений"}` : "",
+          tables.some((t) => t.seats) ? `Мест для гостей у столов: ${tables.reduce((a, t) => a + (t.seats ?? 0), 0)}` : "",
+        ]
+          .filter(Boolean)
+          .join("\n") || null,
       plan,
       tables,
       models: cfg.models.filter((m) => tables.some((t) => t.modelId === m.id)),

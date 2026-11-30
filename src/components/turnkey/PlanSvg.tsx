@@ -1,9 +1,9 @@
 /** План зала сверху: контур с размерами, колонны, зоны, столы. Без хуков — подходит для печати и админки */
-import { bbox, footprint, TABLE_KINDS, ZONE_KIND, type Placed, type Plan, type TableModel } from "@/lib/turnkey-geom";
+import { bbox, DEFAULT_GAPS, footprint, seatRect, seatSize, TABLE_KINDS, ZONE_KIND, type Placed, type Plan, type Rect, type TableModel, type Zone } from "@/lib/turnkey-geom";
 
 export const fmtM = (mm: number) => (mm / 1000).toLocaleString("ru-RU", { maximumFractionDigits: 2 });
 
-export function PlanSvg({ plan, tables, models, print = false, numbers = true }: { plan: Plan; tables: Placed[]; models: TableModel[]; print?: boolean; numbers?: boolean }) {
+export function PlanSvg({ plan, tables, models, print = false, numbers = true, wall = DEFAULT_GAPS.wall }: { plan: Plan; tables: Placed[]; models: TableModel[]; print?: boolean; numbers?: boolean; wall?: number }) {
   const b = bbox(plan.points);
   const pad = 1200;
   const vb = `${b.x - pad} ${b.y - pad} ${b.w + pad * 2} ${b.h + pad * 2}`;
@@ -19,22 +19,104 @@ export function PlanSvg({ plan, tables, models, print = false, numbers = true }:
       <polygon points={plan.points.map((p) => `${p.x},${p.y}`).join(" ")} fill={`url(#${print ? "gridp" : "grid"})`} stroke={ink} strokeWidth="3" vectorEffect="non-scaling-stroke" />
       <Dimensions plan={plan} font={font} ink={ink} />
       {plan.zones.map((z) => (
-        <g key={z.id}>
-          <rect x={z.x} y={z.y} width={z.w} height={z.h} fill={ZONE_KIND[z.kind].color} fillOpacity={0.25} stroke={ZONE_KIND[z.kind].color} strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-          <text x={z.x + z.w / 2} y={z.y + z.h / 2} fontSize={font} textAnchor="middle" dominantBaseline="middle" fill={ink}>
-            {ZONE_KIND[z.kind].label}
-          </text>
-        </g>
+        <ZoneShape key={z.id} z={z} font={font} ink={ink} zones={plan.zones} />
       ))}
       {plan.columns.map((c) => (
         <rect key={c.id} x={c.x} y={c.y} width={c.w} height={c.h} fill={print ? "#666" : "#8a8a92"} />
       ))}
+      {tables.map((t) => {
+        const m = models.find((x) => x.id === t.modelId);
+        return m ? <SeatShape key={`s${t.id}`} t={t} m={m} wall={wall} print={print} /> : null;
+      })}
       {tables.map((t, i) => {
         const m = models.find((x) => x.id === t.modelId);
         if (!m) return null;
         return <TableShape key={t.id} t={t} m={m} n={numbers ? i + 1 : undefined} font={font} />;
       })}
     </svg>
+  );
+}
+
+/**
+ * Зона на плане. VIP-зал — комнатой: толстые стены и проём двери; помещения внутри VIP — подписью сверху,
+ * чтобы кальянная и дартс внутри зоны отдыха не закрывали её название.
+ */
+export function ZoneShape({ z, font, ink, zones, selected }: { z: Zone; font: number; ink: string; zones?: Zone[]; selected?: boolean }) {
+  const k = ZONE_KIND[z.kind];
+  if (z.kind === "VIP") {
+    const door = 1000;
+    const d = z.door ?? 2;
+    // Стены — четыре отрезка; в стене с дверью — разрыв посередине
+    const sides: [number, number, number, number][] = [
+      [z.x, z.y, z.x + z.w, z.y],
+      [z.x + z.w, z.y, z.x + z.w, z.y + z.h],
+      [z.x + z.w, z.y + z.h, z.x, z.y + z.h],
+      [z.x, z.y + z.h, z.x, z.y],
+    ];
+    const segs: [number, number, number, number][] = [];
+    sides.forEach(([x1, y1, x2, y2], i) => {
+      if (i !== d) return void segs.push([x1, y1, x2, y2]);
+      const mx = (x1 + x2) / 2;
+      const my = (y1 + y2) / 2;
+      const len = Math.hypot(x2 - x1, y2 - y1);
+      const ux = (x2 - x1) / len;
+      const uy = (y2 - y1) / len;
+      segs.push([x1, y1, mx - (ux * door) / 2, my - (uy * door) / 2], [mx + (ux * door) / 2, my + (uy * door) / 2, x2, y2]);
+    });
+    return (
+      <g>
+        <rect x={z.x} y={z.y} width={z.w} height={z.h} fill={k.color} fillOpacity={0.07} />
+        {segs.map(([x1, y1, x2, y2], i) => (
+          <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke={selected ? "#fff" : k.color} strokeWidth="5" vectorEffect="non-scaling-stroke" />
+        ))}
+        <text x={z.x + 250} y={z.y + font * 1.1} fontSize={font * 1.15} fill={k.color} fontWeight={700}>
+          {k.label}
+        </text>
+      </g>
+    );
+  }
+  // Внутри другой зоны (кальянная в зоне отдыха) — подпись по центру; сама зона отдыха — подпись сверху
+  const hasInner = zones?.some((o) => o !== z && o.x >= z.x && o.y >= z.y && o.x + o.w <= z.x + z.w && o.y + o.h <= z.y + z.h);
+  return (
+    <g>
+      <rect x={z.x} y={z.y} width={z.w} height={z.h} fill={k.color} fillOpacity={0.25} stroke={selected ? "#fff" : k.color} strokeWidth={selected ? 3 : 1.5} vectorEffect="non-scaling-stroke" />
+      <text x={z.x + (hasInner ? 200 : z.w / 2)} y={z.y + (hasInner ? font * 1.1 : z.h / 2)} fontSize={font * (z.w < 2500 ? 0.8 : 1)} textAnchor={hasInner ? "start" : "middle"} dominantBaseline="middle" fill={ink}>
+        {k.label}
+      </text>
+    </g>
+  );
+}
+
+/** Диваны и столик для гостей стола: диван у дальнего края группы, столик ближе к столу; на 6+ гостей — два дивана друг напротив друга */
+export function SeatShape({ t, m, wall, print, bad }: { t: Placed; m: TableModel; wall: number; print?: boolean; bad?: boolean }) {
+  const s = seatRect(t, m, { wall });
+  if (!s || !t.seats) return null;
+  const z = seatSize(t.seats);
+  const side = t.seatSide ?? (t.rot === 0 ? 2 : 1);
+  const vertical = side === 1 || side === 3; // группа вытянута по Y
+  // Отрезок по глубине (от стола к стене): from — у стола, to — дальний край
+  const sub = (from: number, depth: number): Rect => {
+    const towardFar = side === 2 || side === 1; // глубина растёт по оси
+    if (vertical) {
+      const x = towardFar ? s.x + from : s.x + s.w - from - depth;
+      return { x, y: s.y, w: depth, h: s.h };
+    }
+    const y = towardFar ? s.y + from : s.y + s.h - from - depth;
+    return { x: s.x, y, w: s.w, h: depth };
+  };
+  const total = vertical ? s.w : s.h;
+  const sofas = z.sofas === 1 ? [sub(total - z.sofaDepth, z.sofaDepth)] : [sub(0, z.sofaDepth), sub(total - z.sofaDepth, z.sofaDepth)];
+  const tableAt = z.sofas === 1 ? sub(0, z.coffeeDepth) : sub(z.sofaDepth + 300, z.coffeeDepth);
+  // Столик — короче дивана, по центру
+  const coffee: Rect = vertical ? { ...tableAt, y: s.y + s.h * 0.25, h: s.h * 0.5 } : { ...tableAt, x: s.x + s.w * 0.25, w: s.w * 0.5 };
+  const sofaFill = print ? "#bfb3a3" : "#6b5443";
+  return (
+    <g>
+      {sofas.map((r, i) => (
+        <rect key={i} x={r.x} y={r.y} width={r.w} height={r.h} rx={120} fill={sofaFill} stroke={bad ? "#ff5a5a" : print ? "#555" : "#a88a6c"} strokeWidth={bad ? 3 : 1} vectorEffect="non-scaling-stroke" />
+      ))}
+      <rect x={coffee.x} y={coffee.y} width={coffee.w} height={coffee.h} rx={60} fill={print ? "#d9d2c6" : "#3d3129"} stroke={print ? "#555" : "#a88a6c"} strokeWidth="1" vectorEffect="non-scaling-stroke" />
+    </g>
   );
 }
 

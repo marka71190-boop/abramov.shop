@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { bbox, checkLayout, expand, footprint, PROBLEM_TEXT, ZONE_KIND, type Gaps, type Placed, type Plan, type Pt, type TableModel } from "@/lib/turnkey-geom";
-import { fmtM, TableShape } from "./PlanSvg";
+import { bbox, checkLayout, expand, footprint, PROBLEM_TEXT, type Gaps, type Placed, type Plan, type Pt, type TableModel } from "@/lib/turnkey-geom";
+import { fmtM, SeatShape, TableShape, ZoneShape } from "./PlanSvg";
 
 export type Sel = { type: "vertex"; i: number } | { type: "column"; id: string } | { type: "zone"; id: string } | { type: "table"; id: string } | null;
 
@@ -200,22 +200,14 @@ export function PlanEditor({
           })()}
 
         {plan.zones.map((z) => (
-          <g key={z.id} onPointerDown={(e) => mode === "room" && down(e, { type: "zone", id: z.id, dx: toPlan(e).x - z.x, dy: toPlan(e).y - z.y }, { type: "zone", id: z.id })} style={{ cursor: mode === "room" ? "move" : "default" }}>
-            <rect
-              x={z.x}
-              y={z.y}
-              width={z.w}
-              height={z.h}
-              fill={ZONE_KIND[z.kind].color}
-              fillOpacity={0.28}
-              stroke={sel?.type === "zone" && sel.id === z.id ? "#fff" : ZONE_KIND[z.kind].color}
-              strokeWidth={2}
-              vectorEffect="non-scaling-stroke"
-            />
-            <text x={z.x + z.w / 2} y={z.y + z.h / 2} fontSize={font} textAnchor="middle" dominantBaseline="middle" className="plan-label">
-              {ZONE_KIND[z.kind].label}
-            </text>
-            {mode === "room" && sel?.type === "zone" && sel.id === z.id && (
+          // Зоны VIP-зала ставит программа — руками их не двигаем, они пересоздаются при расстановке
+          <g
+            key={z.id}
+            onPointerDown={(e) => mode === "room" && !z.auto && down(e, { type: "zone", id: z.id, dx: toPlan(e).x - z.x, dy: toPlan(e).y - z.y }, { type: "zone", id: z.id })}
+            style={{ cursor: mode === "room" && !z.auto ? "move" : "default", pointerEvents: z.auto && mode === "tables" ? "none" : undefined }}
+          >
+            <ZoneShape z={z} font={font} ink="currentColor" zones={plan.zones} selected={sel?.type === "zone" && sel.id === z.id} />
+            {mode === "room" && !z.auto && sel?.type === "zone" && sel.id === z.id && (
               <rect
                 x={z.x + z.w - unit * 1.6}
                 y={z.y + z.h - unit * 1.6}
@@ -249,6 +241,15 @@ export function PlanEditor({
         {selTable && selModel && (
           <rect {...rectProps(expand(footprint(selTable, selModel), gaps.wall))} fill="none" stroke="#dcbf83" strokeDasharray="6 6" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
         )}
+
+        {tables.map((t, i) => {
+          const m = models.find((x) => x.id === t.modelId);
+          return m ? (
+            <g key={`s${t.id}`} style={{ pointerEvents: "none", opacity: mode === "room" ? 0.45 : 1 }}>
+              <SeatShape t={t} m={m} wall={gaps.wall} bad={mode === "tables" && problems[i] === "seat"} />
+            </g>
+          ) : null;
+        })}
 
         {tables.map((t, i) => {
           const m = models.find((x) => x.id === t.modelId);

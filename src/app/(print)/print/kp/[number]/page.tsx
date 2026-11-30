@@ -58,7 +58,7 @@ export default async function KpPage({ params, searchParams }: { params: Promise
           {r.budget ? ` Бюджет: ${r.budget.toLocaleString("ru-RU")} ₽.` : ""}
         </p>
         <div className="kp__plan">
-          <PlanSvg plan={plan} tables={tables} models={models} print />
+          <PlanSvg plan={plan} tables={tables} models={models} print wall={cfg.gaps.wall} />
         </div>
         <div className="kp__legend">
           {used.map((m) => (

@@ -13,7 +13,7 @@ export function TurnkeySettingsForm({ initial }: { initial: TurnkeyConfig }) {
   const [res, setRes] = useState<{ ok?: string; error?: string } | null>(null);
   const [pending, start] = useTransition();
   const setModel = (i: number, patch: Partial<TableModel>) => setC({ ...c, models: c.models.map((m, j) => (j === i ? { ...m, ...patch } : m)) });
-  const setItem = (key: "perTable" | "perClub", i: number, patch: Partial<CostItem>) => setC({ ...c, [key]: c[key].map((x, j) => (j === i ? { ...x, ...patch } : x)) });
+  const setItem = (key: "perTable" | "perClub" | "furniture" | "vip", i: number, patch: Partial<CostItem>) => setC({ ...c, [key]: c[key].map((x, j) => (j === i ? { ...x, ...patch } : x)) });
 
   return (
     <div className="stack" style={{ gap: 16 }}>
@@ -122,6 +122,8 @@ export function TurnkeySettingsForm({ initial }: { initial: TurnkeyConfig }) {
         [
           ["perTable", "На каждый стол", "Светильник, комплект аксессуаров, доставка и сборка — умножается на число столов"],
           ["perClub", "На весь клуб", "Выезд на замер, проект — один раз"],
+          ["furniture", "Мебель для гостей у столов", "Диван — за каждое место (клиент выбирает, на сколько гостей), столик — один на стол"],
+          ["vip", "VIP-зал", "Попадает в смету, если клиент включил VIP-зал и эти помещения в нём"],
         ] as const
       ).map(([key, title, hint]) => (
         <div key={key} className="panel stack">
@@ -133,14 +135,18 @@ export function TurnkeySettingsForm({ initial }: { initial: TurnkeyConfig }) {
             <div key={x.id} className="row" style={{ gap: 8 }}>
               <input className="input" value={x.name} onChange={(e) => setItem(key, i, { name: e.target.value })} style={{ flex: 1 }} />
               <input className="input" inputMode="decimal" defaultValue={rubIn(x.price)} onBlur={(e) => setItem(key, i, { price: kop(e.target.value) })} placeholder="₽, пусто — по запросу" style={{ width: 180 }} />
-              <button type="button" className="btn btn--line btn--sm" onClick={() => setC({ ...c, [key]: c[key].filter((_, j) => j !== i) })} aria-label="Удалить">
-                ×
-              </button>
+              {(key === "perTable" || key === "perClub") && (
+                <button type="button" className="btn btn--line btn--sm" onClick={() => setC({ ...c, [key]: c[key].filter((_, j) => j !== i) })} aria-label="Удалить">
+                  ×
+                </button>
+              )}
             </div>
           ))}
-          <button type="button" className="btn btn--line btn--sm" style={{ justifySelf: "start" }} onClick={() => setC({ ...c, [key]: [...c[key], { id: uid(), name: "Новая позиция", price: 0 }] })}>
-            + Позиция
-          </button>
+          {(key === "perTable" || key === "perClub") && (
+            <button type="button" className="btn btn--line btn--sm" style={{ justifySelf: "start" }} onClick={() => setC({ ...c, [key]: [...c[key], { id: uid(), name: "Новая позиция", price: 0 }] })}>
+              + Позиция
+            </button>
+          )}
         </div>
       ))}
 

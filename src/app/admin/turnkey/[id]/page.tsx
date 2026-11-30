@@ -6,6 +6,7 @@ import { db, schema as s } from "@/db";
 import { fmtDateTime, prettyPhone, rub } from "@/lib/format";
 import type { EstimateLine } from "@/lib/turnkey-config";
 import type { Placed, Plan, TableModel } from "@/lib/turnkey-geom";
+import { getTurnkey } from "@/lib/turnkey";
 import { requireAdmin } from "@/lib/viewer";
 import { RequestControls } from "./RequestControls";
 
@@ -67,7 +68,7 @@ export default async function TurnkeyRequestAdmin({ params }: { params: Promise<
         </div>
       </div>
       <div className="panel">
-        <PlanSvg plan={r.plan as Plan} tables={tables} models={models} />
+        <PlanSvg plan={r.plan as Plan} tables={tables} models={models} wall={(await getTurnkey()).gaps.wall} />
         <div className="small muted" style={{ marginTop: 8 }}>
           Зал {(r.area / 100).toLocaleString("ru-RU")} м² · потолок {((r.plan as Plan).ceiling / 1000).toLocaleString("ru-RU")} м · между столами {(r.tableGap / 1000).toLocaleString("ru-RU")} м ·{" "}
           {models.map((m) => `${m.name}: ${tables.filter((t) => t.modelId === m.id).length}`).join(", ")}
