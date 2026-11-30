@@ -95,6 +95,7 @@ test("клуб под ключ: диваны у столов и VIP-зал ст�
   assert.ok(p.url().includes("/klub-pod-klyuch/KL-"), `заявка отправлена: ${err}`);
   const [r] = await q("select tables, plan, comment, estimate from turnkey_request order by created_at desc limit 1");
   assert.equal(r.tables.filter((t) => t.vip).length, 1);
+  assert.ok(r.tables.every((t) => t.rot === 0), "зал 24 × 14 — все столы, и в VIP тоже, стоят вдоль длинной стены");
   assert.equal(r.tables.reduce((a, t) => a + (t.seats ?? 0), 0), tables * 4 - 2);
   assert.deepEqual(r.plan.zones.filter((z) => z.auto).map((z) => z.kind).sort(), ["DARTS", "HOOKAH", "LOUNGE", "RESTROOM", "VIP", "WC"]);
   assert.equal(r.plan.zones.find((z) => z.kind === "RESTROOM").units, 3);

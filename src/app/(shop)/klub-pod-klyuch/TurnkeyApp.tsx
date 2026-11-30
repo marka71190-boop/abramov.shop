@@ -7,7 +7,7 @@ import { ZoneAreaList } from "@/components/turnkey/PlanSvg";
 import { rub } from "@/lib/format";
 import { goal } from "@/lib/track";
 import { estimate, type TurnkeyConfig } from "@/lib/turnkey-config";
-import { autoLayouts, checkLayout, findSpot, fitSeat, footprint, lRoom, polygonArea, rectRoom, seatRect, ZONE_KIND, type Placed, type Plan, type Pt, type Rect, type Want, type ZoneKind } from "@/lib/turnkey-geom";
+import { alongRot, autoLayouts, checkLayout, findSpot, fitSeat, footprint, lRoom, polygonArea, rectRoom, seatRect, ZONE_KIND, type Placed, type Plan, type Pt, type Rect, type Want, type ZoneKind } from "@/lib/turnkey-geom";
 import { placeRestroom, placeVip, VIP_DEFAULT, withoutAuto, type VipOpts } from "@/lib/turnkey-vip";
 import { createTurnkeyAction } from "./actions";
 
@@ -142,7 +142,8 @@ export function TurnkeyApp({ cfg, user }: { cfg: TurnkeyConfig; user: { name: st
         else msgs.push(`Туалет на ${wcUnits} унитаз${wcUnits === 1 ? "" : wcUnits < 5 ? "а" : "ов"} в зал не помещается — выберите меньше`);
       }
       setVipMsg(msgs.join(" "));
-      const v = list.length ? autoLayouts(usePlan, list, models, gaps, 3, { seats, fixed }) : [{ tables: [], count: 0, rot: 0 as const }];
+      // Столы — всегда вдоль зала: длинной стороной вдоль длинной стены
+      const v = list.length ? autoLayouts(usePlan, list, models, gaps, 3, { seats, fixed, rot: alongRot(usePlan) }) : [{ tables: [], count: 0, rot: 0 as const }];
       const withVip = v.map((x) => ({ ...x, tables: [...fixed, ...x.tables] }));
       setPlan(usePlan);
       setVariants(withVip);
@@ -501,7 +502,7 @@ export function TurnkeyApp({ cfg, user }: { cfg: TurnkeyConfig; user: { name: st
                   <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
                     {variants.map((v, i) => (
                       <button key={i} type="button" className="vchip" aria-current={tables === v.tables ? "true" : undefined} onClick={() => (setTables(v.tables), setSel(null))}>
-                        {v.count} {v.count === 1 ? "стол" : v.count < 5 ? "стола" : "столов"} · {v.rot === 0 ? "вдоль" : "поперёк"}
+                        {v.count} {v.count === 1 ? "стол" : v.count < 5 ? "стола" : "столов"}
                       </button>
                     ))}
                   </div>

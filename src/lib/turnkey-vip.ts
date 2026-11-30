@@ -7,6 +7,7 @@
  * остаётся больше столов.
  */
 import {
+  alongRot,
   bbox,
   expand,
   footprint,
@@ -147,7 +148,12 @@ function doorSide(r: Rect, plan: Plan): Side {
  */
 function placeBlock(plan: Plan, base: Local, models: TableModel[], gaps: Gaps, seats: number, want: Want[], fixed: Placed[], prefix: string): { plan: Plan; tables: Placed[] } | null {
   const variants: Local[] = [];
-  for (const tr of [false, true]) for (const fx of [false, true]) for (const fy of [false, true]) variants.push(orient(base, tr, fx, fy));
+  // Столы внутри блока (VIP) — тоже вдоль зала: в своих координатах они стоят вдоль X, перестановка осей их поворачивает
+  const along = alongRot(plan);
+  for (const tr of [false, true]) {
+    if (base.tables.length && (tr ? 90 : 0) !== along) continue;
+    for (const fx of [false, true]) for (const fy of [false, true]) variants.push(orient(base, tr, fx, fy));
+  }
   const box = bbox(plan.points);
   const anchors = [...plan.points, { x: box.x, y: box.y }, { x: box.x + box.w, y: box.y }, { x: box.x, y: box.y + box.h }, { x: box.x + box.w, y: box.y + box.h }];
   let best: { plan: Plan; tables: Placed[]; score: number } | null = null;
@@ -179,7 +185,7 @@ function placeBlock(plan: Plan, base: Local, models: TableModel[], gaps: Gaps, s
         zones[0].door = doorSide(zones[0], plan);
         const tables: Placed[] = v.tables.map((t, i) => ({ ...t, id: `${prefix}t${i + 1}`, x: t.x + at.x, y: t.y + at.y }));
         const next = { ...plan, zones: [...plan.zones, ...zones] };
-        const score = want.length ? quickCount(next, want, models, gaps, { seats, fixed: [...fixed, ...tables] }) : 0;
+        const score = want.length ? quickCount(next, want, models, gaps, { seats, fixed: [...fixed, ...tables], rot: along }) : 0;
         if (!best || score > best.score) best = { plan: next, tables, score };
       }
   return best ? { plan: best.plan, tables: best.tables } : null;

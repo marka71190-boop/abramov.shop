@@ -343,7 +343,16 @@ export interface Want {
 export interface LayoutOpts {
   seats?: number;
   fixed?: Placed[];
+  /** Только этот поворот столов — «вдоль зала» (alongRot). Не задан — пробуем оба */
+  rot?: 0 | 90;
 }
+
+/** Поворот «вдоль зала»: длинной стороной стола — вдоль длинной стороны зала (по габариту контура) */
+export function alongRot(plan: Pick<Plan, "points">): 0 | 90 {
+  const b = bbox(plan.points);
+  return b.w >= b.h ? 0 : 90;
+}
+const rots = (opts: LayoutOpts): (0 | 90)[] => (opts.rot != null ? [opts.rot] : [0, 90]);
 
 interface Strategy {
   rot: 0 | 90;
@@ -505,7 +514,7 @@ function centerLayout(plan: Plan, tables: Placed[], models: TableModel[], gaps: 
 
 /** Быстрая оценка: сколько столов войдёт (один проход) — для выбора места под VIP-зал */
 export function quickCount(plan: Plan, want: Want[], models: TableModel[], gaps: Gaps, opts: LayoutOpts = {}) {
-  return Math.max(...([0, 90] as const).map((rot) => greedy(plan, want, models, gaps, { rot, cols: false, flipX: false, flipY: false }, opts).length));
+  return Math.max(...rots(opts).map((rot) => greedy(plan, want, models, gaps, { rot, cols: false, flipX: false, flipY: false }, opts).length));
 }
 
 /** Несколько вариантов расстановки — лучшие сверху, без повторов по количеству и ориентации */
@@ -518,11 +527,11 @@ export function autoLayouts(plan: Plan, want: Want[], models: TableModel[], gaps
       return a + 1_000_000 + (m.length * m.width) / 1000;
     }, 0) + bonus;
   // Ровная сетка — предпочтительнее при том же числе столов
-  for (const rot of [0, 90] as const) {
+  for (const rot of rots(opts)) {
     const tables = lattice(plan, want, models, gaps, rot, opts);
     results.push({ tables, rot, score: score(tables, 500) });
   }
-  for (const rot of [0, 90] as const)
+  for (const rot of rots(opts))
     for (const cols of [false, true])
       for (const flipX of [false, true])
         for (const flipY of [false, true]) {
@@ -545,7 +554,9 @@ export function autoLayouts(plan: Plan, want: Want[], models: TableModel[], gaps
 export function findSpot(plan: Plan, tables: Placed[], model: TableModel, models: TableModel[], gaps: Gaps, seats = 0): Placed | null {
   const box = bbox(plan.points);
   const b = board(plan, models, gaps, { seats, fixed: tables });
-  for (const rot of [0, 90] as const)
+  // Сначала — вдоль зала, и только если так места нет — поперёк
+  const along = alongRot(plan);
+  for (const rot of [along, along === 0 ? 90 : 0] as const)
     for (let y = box.y; y <= box.y + box.h; y += STEP)
       for (let x = box.x; x <= box.x + box.w; x += STEP) {
         const got = b.tryPut(model, x, y, rot, box);
