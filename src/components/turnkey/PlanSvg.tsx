@@ -1,5 +1,6 @@
 /** План зала сверху: контур с размерами, колонны, зоны, столы. Без хуков — подходит для печати и админки */
-import { bbox, DEFAULT_GAPS, footprint, seatRect, seatSize, TABLE_KINDS, ZONE_KIND, zoneAreas, zoneM2, type Placed, type Plan, type Rect, type TableModel, type Zone } from "@/lib/turnkey-geom";
+import { RESTROOM, restroomSize } from "@/lib/turnkey-vip";
+import { bbox, DEFAULT_GAPS, footprint, seatRect, seatSize, TABLE_KINDS, ZONE_KIND, zoneAreas, zoneLabel, zoneM2, type Placed, type Plan, type Rect, type TableModel, type Zone } from "@/lib/turnkey-geom";
 
 export const fmtM = (mm: number) => (mm / 1000).toLocaleString("ru-RU", { maximumFractionDigits: 2 });
 
@@ -72,7 +73,7 @@ export function ZoneAreaList({ plan }: { plan: Pick<Plan, "points" | "zones" | "
  */
 export function ZoneShape({ z, font, ink, zones, selected }: { z: Zone; font: number; ink: string; zones?: Zone[]; selected?: boolean }) {
   const k = ZONE_KIND[z.kind];
-  if (z.kind === "VIP") {
+  if (z.kind === "VIP" || z.kind === "RESTROOM") {
     const door = 1000;
     const d = z.door ?? 2;
     // Стены — четыре отрезка; в стене с дверью — разрыв посередине
@@ -92,16 +93,21 @@ export function ZoneShape({ z, font, ink, zones, selected }: { z: Zone; font: nu
       const uy = (y2 - y1) / len;
       segs.push([x1, y1, mx - (ux * door) / 2, my - (uy * door) / 2], [mx + (ux * door) / 2, my + (uy * door) / 2, x2, y2]);
     });
+    const wc = z.kind === "RESTROOM";
+    // Подпись туалета — в проходе перед кабинками, VIP — в углу (посередине у стены стоят диваны)
+    const lx = wc && z.w < z.h ? z.x + RESTROOM.cabinD + 120 : z.x + 200;
+    const ly = wc && z.w >= z.h ? z.y + RESTROOM.cabinD + font * 0.95 : z.y + font * 1.05;
     return (
       <g>
-        <rect x={z.x} y={z.y} width={z.w} height={z.h} fill={k.color} fillOpacity={0.07} />
+        <rect x={z.x} y={z.y} width={z.w} height={z.h} fill={k.color} fillOpacity={wc ? 0.2 : 0.07} />
         {segs.map(([x1, y1, x2, y2], i) => (
-          <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke={selected ? "#fff" : k.color} strokeWidth="5" vectorEffect="non-scaling-stroke" />
+          <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke={selected ? "#fff" : k.color} strokeWidth={wc ? 3 : 5} vectorEffect="non-scaling-stroke" />
         ))}
+        {wc && <RestroomCabins z={z} color={k.color} />}
         {/* В углу двумя строками: посередине у стены стоят диваны VIP-стола */}
-        <text x={z.x + 200} y={z.y + font * 1.05} fontSize={font * 0.95} fill={k.color} fontWeight={700}>
-          {k.label}
-          <tspan x={z.x + 200} dy="1.2em" fontSize={font * 0.8} fontWeight={400}>
+        <text x={lx} y={ly} fontSize={font * (wc ? 0.7 : 0.95)} fill={wc ? ink : k.color} fontWeight={700}>
+          {zoneLabel(z)}
+          <tspan x={lx} dy="1.2em" fontSize={font * (wc ? 0.65 : 0.8)} fontWeight={400}>
             {zoneM2(z)} м²
           </tspan>
         </text>
@@ -122,6 +128,32 @@ export function ZoneShape({ z, font, ink, zones, selected }: { z: Zone; font: nu
       </text>
     </g>
   );
+}
+
+/** Кабинки туалета: ряд (или два ряда друг напротив друга) вдоль длинной стороны, в каждой — унитаз */
+function RestroomCabins({ z, color }: { z: Zone; color: string }) {
+  const s = restroomSize(z.units ?? 1);
+  const along = z.w >= z.h; // кабины в ряд вдоль X
+  const len = along ? z.w : z.h;
+  const cw = len / s.per;
+  const out: React.ReactNode[] = [];
+  for (let row = 0; row < s.rows; row++) {
+    const count = row === 0 ? s.per : s.k - s.per;
+    for (let i = 0; i < count; i++) {
+      // Ряд 0 — у «верхней» стены, ряд 1 — у противоположной
+      const a = i * cw;
+      const d0 = row === 0 ? 0 : (along ? z.h : z.w) - RESTROOM.cabinD;
+      const r = along ? { x: z.x + a, y: z.y + d0, w: cw, h: RESTROOM.cabinD } : { x: z.x + d0, y: z.y + a, w: RESTROOM.cabinD, h: cw };
+      const bowl = along ? { cx: r.x + r.w / 2, cy: row === 0 ? r.y + 450 : r.y + r.h - 450 } : { cx: row === 0 ? r.x + 450 : r.x + r.w - 450, cy: r.y + r.h / 2 };
+      out.push(
+        <g key={`${row}-${i}`}>
+          <rect x={r.x} y={r.y} width={r.w} height={r.h} fill="none" stroke={color} strokeWidth="1" vectorEffect="non-scaling-stroke" />
+          <ellipse cx={bowl.cx} cy={bowl.cy} rx={along ? 190 : 260} ry={along ? 260 : 190} fill="#e9eef1" stroke={color} strokeWidth="1" vectorEffect="non-scaling-stroke" />
+        </g>,
+      );
+    }
+  }
+  return <g>{out}</g>;
 }
 
 /** Диваны и столик для гостей стола: диван у дальнего края группы, столик ближе к столу; на 6+ гостей — два дивана друг напротив друга */

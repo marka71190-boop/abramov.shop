@@ -13,7 +13,7 @@ export function TurnkeySettingsForm({ initial }: { initial: TurnkeyConfig }) {
   const [res, setRes] = useState<{ ok?: string; error?: string } | null>(null);
   const [pending, start] = useTransition();
   const setModel = (i: number, patch: Partial<TableModel>) => setC({ ...c, models: c.models.map((m, j) => (j === i ? { ...m, ...patch } : m)) });
-  const setItem = (key: "perTable" | "perClub" | "furniture" | "vip", i: number, patch: Partial<CostItem>) => setC({ ...c, [key]: c[key].map((x, j) => (j === i ? { ...x, ...patch } : x)) });
+  const setItem = (key: "perTable" | "perClub" | "furniture" | "vip" | "restroom", i: number, patch: Partial<CostItem>) => setC({ ...c, [key]: c[key].map((x, j) => (j === i ? { ...x, ...patch } : x)) });
 
   return (
     <div className="stack" style={{ gap: 16 }}>
@@ -124,6 +124,7 @@ export function TurnkeySettingsForm({ initial }: { initial: TurnkeyConfig }) {
           ["perClub", "На весь клуб", "Выезд на замер, проект — один раз"],
           ["furniture", "Мебель для гостей у столов", "Диван — за каждое место (клиент выбирает, на сколько гостей), столик — один на стол"],
           ["vip", "VIP-зал", "Попадает в смету, если клиент включил VIP-зал и эти помещения в нём"],
+          ["restroom", "Туалет в общем зале", "Кабина — за каждый унитаз (клиент выбирает, сколько), помещение — одно"],
         ] as const
       ).map(([key, title, hint]) => (
         <div key={key} className="panel stack">

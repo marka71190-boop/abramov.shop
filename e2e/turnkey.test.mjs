@@ -49,6 +49,8 @@ test("клуб под ключ: диваны у столов и VIP-зал ст�
   await p.getByLabel("Зона отдыха").check();
   await p.getByLabel("+ Кальянная зона").check();
   await p.getByLabel("+ Зона для дартса").check();
+  // Туалет в общем зале на 3 унитаза
+  await p.locator("[aria-label='Унитазов в туалете'] button", { hasText: /^3$/ }).click();
   await p.click("button:has-text('Расставить автоматически')");
   await p.waitForSelector("text=/мест для гостей/", { timeout: 30_000 });
 
@@ -64,6 +66,7 @@ test("клуб под ключ: диваны у столов и VIP-зал ст�
   assert.match(areas, /VIP-зал\s+[\d,]+ м²/);
   assert.match(areas, /в т\. ч\. Санузел\s+3,3 м²/);
   assert.match(areas, /в т\. ч\. Кальянная\s+5 м²/);
+  assert.match(areas, /Туалет · 3 унитаза\s+8,4 м²/, "туалет 3 × 1 м на 1,5 + 1,3 м прохода");
   // Нарушений отступов нет
   assert.equal(await p.locator("text=/Стол \\d+: /").count(), 0, "все столы и диваны стоят по нормам");
 
@@ -79,6 +82,8 @@ test("клуб под ключ: диваны у столов и VIP-зал ст�
     await p.locator(".turnkey__stage").screenshot({ path: `${process.env.E2E_SHOTS}/turnkey-3d.png` });
   }
   const est = await p.locator(".turnkey__est").innerText();
+  assert.match(est, /Туалет: кабина с унитазом\s*× 3/);
+  assert.match(est, /Туалет: перегородки, умывальники/);
   for (const line of ["Диван для гостей, за одно место", "Журнальный столик у стола", "VIP-зал: перегородки", "Санузел в VIP-зале", "Зона отдыха в VIP", "Кальянная зона", "Зона дартса"]) assert.ok(est.includes(line), `в смете: ${line}`);
   assert.match(est, new RegExp(`Диван для гостей, за одно место\\s*× ${tables * 4 - 2}`));
 
@@ -91,7 +96,8 @@ test("клуб под ключ: диваны у столов и VIP-зал ст�
   const [r] = await q("select tables, plan, comment, estimate from turnkey_request order by created_at desc limit 1");
   assert.equal(r.tables.filter((t) => t.vip).length, 1);
   assert.equal(r.tables.reduce((a, t) => a + (t.seats ?? 0), 0), tables * 4 - 2);
-  assert.deepEqual(r.plan.zones.filter((z) => z.auto).map((z) => z.kind).sort(), ["DARTS", "HOOKAH", "LOUNGE", "VIP", "WC"]);
+  assert.deepEqual(r.plan.zones.filter((z) => z.auto).map((z) => z.kind).sort(), ["DARTS", "HOOKAH", "LOUNGE", "RESTROOM", "VIP", "WC"]);
+  assert.equal(r.plan.zones.find((z) => z.kind === "RESTROOM").units, 3);
   assert.match(r.comment, /VIP-зал: 1 стол\., санузел, зона отдыха, кальянная, дартс/);
   // КП с планом: диваны и VIP-зал нарисованы
   const kp = await p.locator("svg.plan-svg").innerHTML();

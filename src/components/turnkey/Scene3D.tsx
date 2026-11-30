@@ -111,7 +111,54 @@ export function Scene3D({ plan, tables, models, wall = DEFAULT_GAPS.wall }: { pl
         scene.add(patch);
         const zx = (z.x + z.w / 2) * S;
         const zz = (z.y + z.h / 2) * S;
-        if (z.kind === "VIP") {
+        if (z.kind === "RESTROOM") {
+          // Туалет: стены до 2,4 м с дверью, кабинки с перегородками и унитазами, столешница с умывальниками в проходе
+          const wm = mat("#d9dde0", { roughness: 0.6 });
+          const t = 0.08;
+          const hh = 2.4;
+          const door = 0.9;
+          const sides: [number, number, number, number, number][] = [
+            [0, z.x, z.y, z.x + z.w, z.y],
+            [1, z.x + z.w, z.y, z.x + z.w, z.y + z.h],
+            [2, z.x, z.y + z.h, z.x + z.w, z.y + z.h],
+            [3, z.x, z.y, z.x, z.y + z.h],
+          ];
+          for (const [side, x1, y1, x2, y2] of sides) {
+            const horiz = y1 === y2;
+            const len = (horiz ? x2 - x1 : y2 - y1) * S;
+            const parts = side === (z.door ?? 2) ? [[-len / 2, -door / 2], [door / 2, len / 2]] : [[-len / 2, len / 2]];
+            for (const [a, b] of parts) {
+              const mid = (a + b) / 2;
+              addBox(horiz ? b - a : t, hh, horiz ? t : b - a, (horiz ? (x1 + x2) / 2 : x1) * S + (horiz ? mid : 0), hh / 2, (horiz ? y1 : (y1 + y2) / 2) * S + (horiz ? 0 : mid), wm);
+            }
+          }
+          const along = z.w >= z.h;
+          const units = Math.max(1, z.units ?? 1);
+          const rows = units > 4 ? 2 : 1;
+          const per = Math.ceil(units / rows);
+          const len = (along ? z.w : z.h) * S;
+          const cw = len / per;
+          const cd = 1.5;
+          const bowlMat = mat("#f4f4f4", { roughness: 0.3 });
+          for (let row = 0; row < rows; row++) {
+            const count = row === 0 ? per : units - per;
+            const d0 = row === 0 ? cd / 2 : (along ? z.h : z.w) * S - cd / 2;
+            for (let i = 0; i < count; i++) {
+              const a = (i + 0.5) * cw;
+              const px = along ? z.x * S + a : z.x * S + d0;
+              const pz = along ? z.y * S + d0 : z.y * S + a;
+              // Унитаз у дальней стены кабины
+              const back = row === 0 ? -1 : 1;
+              addBox(0.38, 0.42, 0.55, along ? px : px + back * 0.4, 0.21, along ? pz + back * 0.4 : pz, bowlMat);
+              // Перегородка справа от кабины (кроме последней)
+              if (i < count - 1) addBox(along ? 0.04 : cd, 2.0, along ? cd : 0.04, along ? z.x * S + (i + 1) * cw : px, 1.0, along ? pz : z.y * S + (i + 1) * cw, wm);
+            }
+          }
+          // Умывальники — столешница вдоль прохода
+          // Проход — сразу за первым рядом кабин (1,5 м), его середина — в 0,65 м дальше
+          const aisle = cd + 0.65;
+          addBox(along ? len * 0.6 : 0.5, 0.85, along ? 0.5 : len * 0.6, along ? zx : z.x * S + aisle, 0.425, along ? z.y * S + aisle : zz, mat("#cfc8bd", { roughness: 0.4 }));
+        } else if (z.kind === "VIP") {
           // Перегородки до потолка с проёмом двери 1 м
           const wm = mat("#3a2c22", { roughness: 0.7, transparent: true, opacity: 0.55 });
           const t = 0.1;

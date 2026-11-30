@@ -20,14 +20,16 @@ export interface Rect {
   w: number;
   h: number;
 }
-export type ZoneKind = "BAR" | "ENTRANCE" | "LOUNGE" | "OTHER" | "VIP" | "WC" | "HOOKAH" | "DARTS";
+export type ZoneKind = "BAR" | "ENTRANCE" | "LOUNGE" | "OTHER" | "VIP" | "WC" | "HOOKAH" | "DARTS" | "RESTROOM";
 export interface Zone extends Rect {
   id: string;
   kind: ZoneKind;
   /** Зону поставила программа (VIP-зал и всё, что в нём): при новой расстановке она пересоздаётся */
   auto?: boolean;
-  /** Дверь VIP-зала: на какой стене (0 — сверху, 1 — справа, 2 — снизу, 3 — слева) */
+  /** Дверь VIP-зала или туалета: на какой стене (0 — сверху, 1 — справа, 2 — снизу, 3 — слева) */
   door?: 0 | 1 | 2 | 3;
+  /** Туалет: сколько унитазов (кабинок) */
+  units?: number;
 }
 export interface Column extends Rect {
   id: string;
@@ -79,7 +81,17 @@ export const ZONE_KIND: Record<ZoneKind, { label: string; color: string; w: numb
   WC: { label: "Санузел", color: "#6f9fb8", w: 1500, h: 2200 },
   HOOKAH: { label: "Кальянная", color: "#a46bb8", w: 2000, h: 2500 },
   DARTS: { label: "Дартс", color: "#c0574f", w: 3500, h: 1600 },
+  RESTROOM: { label: "Туалет", color: "#5f8fb0", w: 3000, h: 2800 },
 };
+
+/** Название зоны; у туалета — с числом унитазов: «Туалет · 3 унитаза» */
+export function zoneLabel(z: Pick<Zone, "kind" | "units">) {
+  const base = ZONE_KIND[z.kind].label;
+  if (z.kind !== "RESTROOM" || !z.units) return base;
+  const n = z.units;
+  const word = n % 10 === 1 && n % 100 !== 11 ? "унитаз" : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? "унитаза" : "унитазов";
+  return `${base} · ${n} ${word}`;
+}
 
 /** Площадь зоны, м² — с одним знаком после запятой: «12,5» */
 export const zoneM2 = (z: Pick<Rect, "w" | "h">) => (Math.round((z.w * z.h) / 1e5) / 10).toLocaleString("ru-RU");
@@ -92,7 +104,7 @@ export function zoneAreas(plan: Pick<Plan, "points" | "zones" | "columns">) {
   const contains = (o: Rect, z: Rect) => o !== z && o.x <= z.x && o.y <= z.y && o.x + o.w >= z.x + z.w && o.y + o.h >= z.y + z.h;
   const rows = plan.zones.map((z) => {
     const parents = plan.zones.filter((o) => contains(o, z)).length;
-    return { id: z.id, kind: z.kind, label: ZONE_KIND[z.kind].label, m2: zoneM2(z), level: parents, area: z.w * z.h };
+    return { id: z.id, kind: z.kind, label: zoneLabel(z), m2: zoneM2(z), level: parents, area: z.w * z.h };
   });
   const occupied = rows.filter((r) => r.level === 0).reduce((a, r) => a + r.area, 0) + plan.columns.reduce((a, c) => a + c.w * c.h, 0);
   const total = polygonArea(plan.points);
@@ -582,6 +594,7 @@ export function sanePlan(raw: unknown): Plan | null {
       h: z.h,
       ...(z.auto === true ? { auto: true } : {}),
       ...(z.door === 0 || z.door === 1 || z.door === 2 || z.door === 3 ? { door: z.door } : {}),
+      ...(typeof z.units === "number" && Number.isFinite(z.units) ? { units: Math.max(1, Math.min(20, Math.round(z.units))) } : {}),
     }));
   return { points: pts, columns, zones, ceiling: num(p.ceiling, 2000, 10000) ? Math.round(p.ceiling!) : 3000 };
 }

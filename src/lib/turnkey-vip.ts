@@ -9,8 +9,11 @@
 import {
   bbox,
   expand,
+  footprint,
   quickCount,
+  rectDist,
   rectInPolygon,
+  seatRect,
   seatSize,
   type Gaps,
   type Placed,
@@ -139,14 +142,10 @@ function doorSide(r: Rect, plan: Plan): Side {
 }
 
 /**
- * Поставить VIP-зал в зал: примеряем к каждому углу контура в 8 поворотах и берём вариант,
- * при котором в общем зале помещается больше столов. null — VIP-зал не помещается.
+ * Найти место для готового блока (VIP-зал, туалет): примеряем к каждому углу контура в 8 поворотах
+ * и берём вариант, при котором в общем зале помещается больше столов. fixed — уже стоящие столы (VIP).
  */
-export function placeVip(plan0: Plan, o: VipOpts, models: TableModel[], gaps: Gaps, seats: number, want: Want[]): { plan: Plan; tables: Placed[] } | null {
-  const m = models.find((x) => x.id === o.modelId) ?? models[0];
-  if (!o.enabled || !m) return null;
-  const plan = withoutAuto(plan0);
-  const base = buildVip(o, m, gaps, seats);
+function placeBlock(plan: Plan, base: Local, models: TableModel[], gaps: Gaps, seats: number, want: Want[], fixed: Placed[], prefix: string): { plan: Plan; tables: Placed[] } | null {
   const variants: Local[] = [];
   for (const tr of [false, true]) for (const fx of [false, true]) for (const fy of [false, true]) variants.push(orient(base, tr, fx, fy));
   const box = bbox(plan.points);
@@ -167,13 +166,50 @@ export function placeVip(plan0: Plan, o: VipOpts, models: TableModel[], gaps: Ga
         seen.add(key);
         if (!rectInPolygon(at, plan.points)) continue;
         if (plan.columns.some((c) => overlaps(c, at)) || plan.zones.some((z) => overlaps(expand(z, -1), at))) continue;
-        const zones: Zone[] = v.zones.map((z, i) => ({ ...z, id: `vip${i}`, x: z.x + at.x, y: z.y + at.y }));
-        const vipZone = zones[0];
-        vipZone.door = doorSide(vipZone, plan);
-        const tables: Placed[] = v.tables.map((t, i) => ({ ...t, id: `v${i + 1}`, x: t.x + at.x, y: t.y + at.y }));
+        // Блок не должен стоять в зоне удара уже стоящих столов и на их диванах
+        if (fixed.some((f) => {
+          const m = models.find((x) => x.id === f.modelId);
+          if (!m) return false;
+          const r = footprint(f, m);
+          const s = seatRect(f, m, gaps);
+          return rectDist(r, at) < gaps.wall || (s ? overlaps(s, at) : false);
+        }))
+          continue;
+        const zones: Zone[] = v.zones.map((z, i) => ({ ...z, id: `${prefix}${i}`, x: z.x + at.x, y: z.y + at.y }));
+        zones[0].door = doorSide(zones[0], plan);
+        const tables: Placed[] = v.tables.map((t, i) => ({ ...t, id: `${prefix}t${i + 1}`, x: t.x + at.x, y: t.y + at.y }));
         const next = { ...plan, zones: [...plan.zones, ...zones] };
-        const score = want.length ? quickCount(next, want, models, gaps, { seats, fixed: tables }) : 0;
+        const score = want.length ? quickCount(next, want, models, gaps, { seats, fixed: [...fixed, ...tables] }) : 0;
         if (!best || score > best.score) best = { plan: next, tables, score };
       }
   return best ? { plan: best.plan, tables: best.tables } : null;
+}
+
+/** Поставить VIP-зал в зал. null — не помещается */
+export function placeVip(plan0: Plan, o: VipOpts, models: TableModel[], gaps: Gaps, seats: number, want: Want[]): { plan: Plan; tables: Placed[] } | null {
+  const m = models.find((x) => x.id === o.modelId) ?? models[0];
+  if (!o.enabled || !m) return null;
+  const plan = withoutAuto(plan0);
+  return placeBlock(plan, buildVip(o, m, gaps, seats), models, gaps, seats, want, [], "vip");
+}
+
+// ---------------- Туалет в общем зале
+
+/** Кабина с унитазом 1 × 1,5 м, перед кабинами — проход с умывальниками 1,3 м. До 4 кабин — в ряд, больше — два ряда друг напротив друга */
+export const RESTROOM = { cabinW: 1000, cabinD: 1500, aisle: 1300 };
+
+/** Габарит туалета на n унитазов: w — вдоль ряда кабин, h — глубина */
+export function restroomSize(n: number) {
+  const k = Math.max(1, Math.min(10, Math.round(n)));
+  const rows = k > 4 ? 2 : 1;
+  const per = Math.ceil(k / rows);
+  return { k, rows, per, w: Math.max(2000, per * RESTROOM.cabinW), h: rows * RESTROOM.cabinD + RESTROOM.aisle };
+}
+
+/** Поставить туалет на n унитазов после VIP-зала (fixed — столы VIP). null — не помещается */
+export function placeRestroom(plan: Plan, n: number, models: TableModel[], gaps: Gaps, seats: number, want: Want[], fixed: Placed[]): { plan: Plan; tables: Placed[] } | null {
+  if (!(n >= 1)) return null;
+  const s = restroomSize(n);
+  const base: Local = { w: s.w, h: s.h, zones: [{ kind: "RESTROOM", x: 0, y: 0, w: s.w, h: s.h, auto: true, units: s.k }], tables: [] };
+  return placeBlock(plan, base, models, gaps, seats, want, fixed, "wc");
 }

@@ -20,6 +20,8 @@ export interface TurnkeyConfig {
   furniture: CostItem[];
   /** VIP-зал: перегородки и дверь, санузел, зона отдыха, кальянная, дартс */
   vip: CostItem[];
+  /** Туалет в общем зале: за каждый унитаз (кабина) и помещение целиком */
+  restroom: CostItem[];
   validDays: number; // сколько дней действует КП
   note: string; // примечание в КП
 }
@@ -58,6 +60,10 @@ export const TURNKEY_DEFAULT: TurnkeyConfig = {
     { id: "vip_lounge", name: "Зона отдыха в VIP: диван, кресла, столик", price: 0 },
     { id: "vip_hookah", name: "Кальянная зона: вытяжка, диваны, столик", price: 0 },
     { id: "vip_darts", name: "Зона дартса: мишень, подсветка, разметка", price: 0 },
+  ],
+  restroom: [
+    { id: "wc_unit", name: "Туалет: кабина с унитазом", price: 0 },
+    { id: "wc_room", name: "Туалет: перегородки, умывальники, вода и вентиляция", price: 0 },
   ],
   validDays: 14,
   note: "Расчёт предварительный. Точную смету подготовим после замера помещения: учтём пол, освещение, колонны и проходы.",
@@ -115,6 +121,7 @@ export function mergeTurnkey(raw: unknown): TurnkeyConfig {
     perClub: items(v.perClub, d.perClub),
     furniture: fixedItems(v.furniture, d.furniture),
     vip: fixedItems(v.vip, d.vip),
+    restroom: fixedItems(v.restroom, d.restroom),
     validDays: int(v.validDays, d.validDays, 1, 365),
     note: str(v.note, d.note),
   };
@@ -156,6 +163,10 @@ export function estimate(tables: Pick<Placed, "modelId" | "seats">[], c: Turnkey
   add(item(c.vip, "vip_lounge"), has("LOUNGE"));
   add(item(c.vip, "vip_hookah"), has("HOOKAH"));
   add(item(c.vip, "vip_darts"), has("DARTS"));
+  // Туалет в общем зале: кабины — по числу унитазов, помещение — одно
+  const rooms = auto.filter((z) => z.kind === "RESTROOM");
+  add(item(c.restroom, "wc_unit"), rooms.reduce((a, z) => a + (z.units ?? 1), 0));
+  add(item(c.restroom, "wc_room"), rooms.length);
   for (const i of c.perClub) lines.push({ name: i.name, qty: 1, price: i.price, sum: i.price, onRequest: !i.price });
   return { lines, total: lines.reduce((a, l) => a + l.sum, 0), partial: lines.some((l) => l.onRequest) };
 }

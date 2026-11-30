@@ -92,6 +92,7 @@ export async function createTurnkeyAction(raw: unknown): Promise<{ number?: stri
           problems ? `⚠️ Столов с нарушением отступов: ${problems}` : "",
           plan.zones.some((z) => z.kind === "VIP") ? `VIP-зал: ${tables.filter((t) => t.vip).length} стол., ${[["WC", "санузел"], ["LOUNGE", "зона отдыха"], ["HOOKAH", "кальянная"], ["DARTS", "дартс"]].filter(([k]) => plan.zones.some((z) => z.auto && z.kind === k)).map(([, l]) => l).join(", ") || "без доп. помещений"}` : "",
           tables.some((t) => t.seats) ? `Мест для гостей у столов: ${tables.reduce((a, t) => a + (t.seats ?? 0), 0)}` : "",
+          plan.zones.some((z) => z.kind === "RESTROOM") ? `Туалет в зале: ${plan.zones.filter((z) => z.kind === "RESTROOM").reduce((a, z) => a + (z.units ?? 1), 0)} унитаз(а/ов)` : "",
         ]
           .filter(Boolean)
           .join("\n") || null,

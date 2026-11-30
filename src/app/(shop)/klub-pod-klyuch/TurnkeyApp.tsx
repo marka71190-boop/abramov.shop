@@ -8,7 +8,7 @@ import { rub } from "@/lib/format";
 import { goal } from "@/lib/track";
 import { estimate, type TurnkeyConfig } from "@/lib/turnkey-config";
 import { autoLayouts, checkLayout, findSpot, fitSeat, footprint, lRoom, polygonArea, rectRoom, seatRect, ZONE_KIND, type Placed, type Plan, type Pt, type Rect, type Want, type ZoneKind } from "@/lib/turnkey-geom";
-import { placeVip, VIP_DEFAULT, withoutAuto, type VipOpts } from "@/lib/turnkey-vip";
+import { placeRestroom, placeVip, VIP_DEFAULT, withoutAuto, type VipOpts } from "@/lib/turnkey-vip";
 import { createTurnkeyAction } from "./actions";
 
 const Scene3D = dynamic(() => import("@/components/turnkey/Scene3D").then((m) => m.Scene3D), {
@@ -44,6 +44,8 @@ export function TurnkeyApp({ cfg, user }: { cfg: TurnkeyConfig; user: { name: st
   const [seats, setSeats] = useState(2);
   const [vip, setVip] = useState<VipOpts>(() => ({ ...VIP_DEFAULT, modelId: models[0]?.id ?? "" }));
   const [vipMsg, setVipMsg] = useState("");
+  // Туалет в общем зале: сколько унитазов (0 — без туалета)
+  const [wcUnits, setWcUnits] = useState(2);
   // Расстояние между столами: не меньше, чем задал магазин, клиент может выбрать больше
   const [tableGap, setTableGap] = useState(cfg.gaps.table);
   const gaps = useMemo(() => ({ wall: cfg.gaps.wall, table: Math.max(cfg.gaps.table, tableGap) }), [cfg.gaps, tableGap]);
@@ -61,6 +63,7 @@ export function TurnkeyApp({ cfg, user }: { cfg: TurnkeyConfig; user: { name: st
         if (d?.step === 2 || d?.step === 3) setStep(d.step);
         if (typeof d?.tableGap === "number") setTableGap(Math.max(cfg.gaps.table, Math.min(4000, d.tableGap)));
         if (typeof d?.seats === "number") setSeats(d.seats === 0 ? 0 : Math.max(2, Math.min(12, d.seats)));
+        if (typeof d?.wcUnits === "number") setWcUnits(Math.max(0, Math.min(10, Math.round(d.wcUnits))));
         if (d?.vip && typeof d.vip === "object") setVip((v) => ({ ...v, ...d.vip, modelId: models.some((m) => m.id === d.vip.modelId) ? d.vip.modelId : v.modelId }));
       }
     } catch {}
@@ -68,9 +71,9 @@ export function TurnkeyApp({ cfg, user }: { cfg: TurnkeyConfig; user: { name: st
   }, []);
   useEffect(() => {
     try {
-      localStorage.setItem(DRAFT, JSON.stringify({ plan, tables, tpl, step, tableGap, seats, vip }));
+      localStorage.setItem(DRAFT, JSON.stringify({ plan, tables, tpl, step, tableGap, seats, vip, wcUnits }));
     } catch {}
-  }, [plan, tables, tpl, step, tableGap, seats, vip]);
+  }, [plan, tables, tpl, step, tableGap, seats, vip, wcUnits]);
 
   const applyTemplate = (t: Template, d = dims) => {
     setTpl(t);
@@ -128,9 +131,17 @@ export function TurnkeyApp({ cfg, user }: { cfg: TurnkeyConfig; user: { name: st
       // Сначала VIP-зал: программа примеряет его к углам зала и берёт место, где в общем зале больше столов
       const base = withoutAuto(plan);
       const placedVip = vip.enabled ? placeVip(base, vip, models, gaps, seats, list) : null;
-      if (vip.enabled && !placedVip) setVipMsg("VIP-зал с такими помещениями в зал не помещается — уберите что-то из него или выберите меньше столов");
-      const usePlan = placedVip?.plan ?? base;
+      const msgs: string[] = [];
+      if (vip.enabled && !placedVip) msgs.push("VIP-зал с такими помещениями в зал не помещается — уберите что-то из него или выберите меньше столов");
+      let usePlan = placedVip?.plan ?? base;
       const fixed = placedVip?.tables ?? [];
+      // Туалет — после VIP-зала, в угол, где он меньше всего мешает столам
+      if (wcUnits > 0) {
+        const wc = placeRestroom(usePlan, wcUnits, models, gaps, seats, list, fixed);
+        if (wc) usePlan = wc.plan;
+        else msgs.push(`Туалет на ${wcUnits} унитаз${wcUnits === 1 ? "" : wcUnits < 5 ? "а" : "ов"} в зал не помещается — выберите меньше`);
+      }
+      setVipMsg(msgs.join(" "));
       const v = list.length ? autoLayouts(usePlan, list, models, gaps, 3, { seats, fixed }) : [{ tables: [], count: 0, rot: 0 as const }];
       const withVip = v.map((x) => ({ ...x, tables: [...fixed, ...x.tables] }));
       setPlan(usePlan);
@@ -464,6 +475,21 @@ export function TurnkeyApp({ cfg, user }: { cfg: TurnkeyConfig; user: { name: st
                   </div>
                 )}
                 {vipMsg && <div className="form-error small">{vipMsg}</div>}
+              </div>
+
+              <div className="stack" style={{ gap: 6 }}>
+                <span className="small muted">Туалет в общем зале — сколько унитазов:</span>
+                <div className="row" style={{ gap: 6, flexWrap: "wrap" }} role="group" aria-label="Унитазов в туалете">
+                  {[1, 2, 3, 4, 6, 8].map((n) => (
+                    <button key={n} type="button" className="vchip" aria-current={wcUnits === n ? "true" : undefined} onClick={() => (setWcUnits(n), setVariants([]))}>
+                      {n}
+                    </button>
+                  ))}
+                  <button type="button" className="vchip" aria-current={wcUnits === 0 ? "true" : undefined} onClick={() => (setWcUnits(0), setVariants([]))}>
+                    без туалета
+                  </button>
+                </div>
+                <span className="small muted">Кабины по 1 × 1,5 м и проход с умывальниками; больше 4 — два ряда кабин друг напротив друга. Туалет в VIP-зале — отдельно, галочкой «Санузел».</span>
               </div>
 
               <button type="button" className="btn btn--gold" onClick={runAuto} disabled={busy || (!vip.enabled && !Object.values(want).some((v) => v === "max" || v > 0))}>
