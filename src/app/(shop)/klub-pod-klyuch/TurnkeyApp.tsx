@@ -8,7 +8,7 @@ import { rub } from "@/lib/format";
 import { goal } from "@/lib/track";
 import { estimate, type TurnkeyConfig } from "@/lib/turnkey-config";
 import { alongRot, autoLayouts, checkLayout, findSpot, fitSeat, footprint, lRoom, polygonArea, rectRoom, seatRect, ZONE_KIND, type Placed, type Plan, type Pt, type Rect, type Want, type ZoneKind } from "@/lib/turnkey-geom";
-import { placeRestroom, placeVip, VIP_DEFAULT, withoutAuto, type VipOpts } from "@/lib/turnkey-vip";
+import { placeRestroom, placeVip, VIP_DEFAULT, vipMinArea, withoutAuto, type VipOpts } from "@/lib/turnkey-vip";
 import { createTurnkeyAction } from "./actions";
 
 const Scene3D = dynamic(() => import("@/components/turnkey/Scene3D").then((m) => m.Scene3D), {
@@ -132,7 +132,7 @@ export function TurnkeyApp({ cfg, user }: { cfg: TurnkeyConfig; user: { name: st
       const base = withoutAuto(plan);
       const placedVip = vip.enabled ? placeVip(base, vip, models, gaps, seats, list) : null;
       const msgs: string[] = [];
-      if (vip.enabled && !placedVip) msgs.push("VIP-зал с такими помещениями в зал не помещается — уберите что-то из него или выберите меньше столов");
+      if (vip.enabled && !placedVip) msgs.push(vip.area ? `VIP-зал на ${vip.area} м² в зал не помещается — уменьшите площадь, уберите что-то из него или выберите меньше столов` : "VIP-зал с такими помещениями в зал не помещается — уберите что-то из него или выберите меньше столов");
       let usePlan = placedVip?.plan ?? base;
       const fixed = placedVip?.tables ?? [];
       // Туалет — после VIP-зала, в угол, где он меньше всего мешает столам
@@ -472,6 +472,30 @@ export function TurnkeyApp({ cfg, user }: { cfg: TurnkeyConfig; user: { name: st
                         <span>+ Зона для дартса</span>
                       </label>
                     </div>
+                    {(() => {
+                      const vm = models.find((m) => m.id === vip.modelId);
+                      const min = vm ? vipMinArea(vip, vm, gaps, seats) : 0;
+                      return (
+                        <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                          <label className="small" htmlFor="vip-area">Площадь VIP-зала, м²:</label>
+                          <input
+                            id="vip-area"
+                            className="input"
+                            type="number"
+                            inputMode="numeric"
+                            min={0}
+                            step={1}
+                            style={{ width: 110 }}
+                            placeholder={`от ${min}`}
+                            value={vip.area || ""}
+                            onChange={(e) => (setVip({ ...vip, area: Math.max(0, Math.min(2000, Math.round(Number(e.target.value) || 0))) }), setVariants([]))}
+                          />
+                          <span className="small muted">
+                            {vip.area && vip.area < min ? `Меньше нельзя — будет минимум ${min} м²` : `минимум ${min} м²; пусто — самый компактный`}
+                          </span>
+                        </div>
+                      );
+                    })()}
                     <span className="small muted">Программа сама соберёт VIP-зал по нормам и поставит его в тот угол, где в общем зале останется больше столов.</span>
                   </div>
                 )}

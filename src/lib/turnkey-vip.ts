@@ -33,6 +33,7 @@ export interface VipOpts {
   lounge: boolean;
   hookah: boolean; // только вместе с зоной отдыха
   darts: boolean; // только вместе с зоной отдыха
+  area?: number; // желаемая площадь VIP-зала, м² (0 — минимальная)
 }
 
 export const VIP_DEFAULT: VipOpts = { enabled: false, modelId: "", tables: 1, wc: true, lounge: true, hookah: false, darts: false };
@@ -54,7 +55,7 @@ export function buildVip(o: VipOpts, m: TableModel, gaps: Gaps, seats: number): 
   const seat = seats >= 2 ? seatSize(seats) : null;
   const playW = n * m.length + (n - 1) * gaps.table + 2 * wall;
   const topY = seat ? seat.depth : 0; // диваны вдоль верхней стены
-  const playH = topY + wall + m.width + wall;
+  let playH = topY + wall + m.width + wall;
 
   // Полоса помещений под столами: санузел, зона отдыха (с кальянной и дартсом внутри)
   const strip: { kind: Zone["kind"]; w: number; h: number; inner?: { kind: Zone["kind"]; w: number; h: number }[] }[] = [];
@@ -65,8 +66,18 @@ export function buildVip(o: VipOpts, m: TableModel, gaps: Gaps, seats: number): 
   }
   const stripW = strip.reduce((a, x) => a + x.w, 0);
   const stripH = strip.length ? Math.max(...strip.map((x) => x.h)) : 0;
-  const w = Math.max(playW, stripW);
-  const h = playH + stripH;
+  let w = Math.max(playW, stripW);
+  let h = playH + stripH;
+  // Площадь задана больше минимальной — растягиваем зал (по сторонам пропорционально)
+  const target = (o.area ?? 0) * 1e6;
+  if (target > w * h) {
+    const f = Math.sqrt(target / (w * h));
+    const W = Math.ceil((w * f) / 100) * 100;
+    const H = Math.ceil(target / W / 100) * 100;
+    playH = H - stripH;
+    w = W;
+    h = H;
+  }
 
   const zones: Omit<Zone, "id">[] = [{ kind: "VIP", x: 0, y: 0, w, h, auto: true }];
   let x = 0;
@@ -90,6 +101,12 @@ export function buildVip(o: VipOpts, m: TableModel, gaps: Gaps, seats: number): 
     ...(seat ? { seats, seatSide: 0 as const } : {}),
   }));
   return { w, h, zones, tables };
+}
+
+/** Минимальная площадь VIP-зала (м²) для выбранных столов и помещений */
+export function vipMinArea(o: VipOpts, m: TableModel, gaps: Gaps, seats: number): number {
+  const l = buildVip({ ...o, area: 0 }, m, gaps, seats);
+  return Math.ceil((l.w * l.h) / 1e6);
 }
 
 type Side = 0 | 1 | 2 | 3;

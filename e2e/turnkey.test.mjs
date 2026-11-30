@@ -49,6 +49,13 @@ test("клуб под ключ: диваны у столов и VIP-зал ст�
   await p.getByLabel("Зона отдыха").check();
   await p.getByLabel("+ Кальянная зона").check();
   await p.getByLabel("+ Зона для дартса").check();
+  // Площадь VIP-зала: минимум подсказан, вписываем на 20 м² больше
+  const minVip = Number((await p.getByLabel("Площадь VIP-зала, м²:").getAttribute("placeholder")).match(/\d+/)[0]);
+  assert.ok(minVip > 20, `минимум VIP-зала: ${minVip}`);
+  await p.getByLabel("Площадь VIP-зала, м²:").fill("5");
+  await p.waitForSelector(`text=Меньше нельзя — будет минимум ${minVip} м²`);
+  const wantVip = minVip + 20;
+  await p.getByLabel("Площадь VIP-зала, м²:").fill(String(wantVip));
   // Туалет в общем зале на 3 унитаза
   await p.locator("[aria-label='Унитазов в туалете'] button", { hasText: /^3$/ }).click();
   await p.click("button:has-text('Расставить автоматически')");
@@ -63,7 +70,8 @@ test("клуб под ключ: диваны у столов и VIP-зал ст�
   if (process.env.E2E_SHOTS) await p.locator(".turnkey__body").screenshot({ path: `${process.env.E2E_SHOTS}/turnkey-plan.png` });
   for (const label of ["VIP-зал", "Санузел", "Зона отдыха", "Кальянная", "Дартс"]) assert.ok(svg.includes(label), `на плане: ${label}`);
   const areas = await p.locator(".zone-areas").innerText();
-  assert.match(areas, /VIP-зал\s+[\d,]+ м²/);
+  const vipM2 = Number(areas.match(/VIP-зал\s+([\d,]+) м²/)[1].replace(",", "."));
+  assert.ok(vipM2 >= wantVip && vipM2 < wantVip + 3, `VIP-зал ${vipM2} м² — как просили (${wantVip})`);
   assert.match(areas, /в т\. ч\. Санузел\s+3,3 м²/);
   assert.match(areas, /в т\. ч\. Кальянная\s+5 м²/);
   assert.match(areas, /Туалет · 3 унитаза\s+8,4 м²/, "туалет 3 × 1 м на 1,5 + 1,3 м прохода");
