@@ -1,0 +1,59 @@
+/** Фото с Яндекс.Диска по номерам: к товару с номером — добавляются, нет номера в каталоге — создаётся черновик */
+import { after, before, test } from "node:test";
+import assert from "node:assert/strict";
+import { B, browser, closeDb, loginOwner, page, q } from "./helpers.mjs";
+
+let b;
+before(async () => (b = await browser()));
+after(async () => {
+  await b?.close();
+  await closeDb();
+});
+
+test("фото с Яндекс.Диска: по номеру в названии к товару, нет товара — создаётся черновик; повторно не дублируются", async () => {
+  const p = await page(b, { viewport: { width: 1200, height: 900 } });
+  await loginOwner(p);
+  // Номер товару — в карточке товара
+  const [cat] = await q("select id from category where slug = 'e2e'");
+  const [prod] = await q("insert into product (id, name, slug, category_id, price, visibility, preview_token) values (gen_random_uuid()::text, 'Кий для фото E2E', 'kiy-foto-e2e', $1, 1000000, 'PUBLISHED', gen_random_uuid()::text) returning id", [cat.id]);
+  await q("insert into product_variant (id, product_id, name, stock) values (gen_random_uuid()::text, $1, 'Основной', 1)", [prod.id]);
+  const before = 0;
+  await p.goto(`${B}/admin/catalog/product/${prod.id}`);
+  await p.getByLabel("Номер (для фото с Яндекс.Диска)").fill("076");
+  await p.click("button:has-text('Сохранить товар')");
+  for (let i = 0; i < 40 && (await q("select number from product where id = $1", [prod.id]))[0].number !== "076"; i++) await p.waitForTimeout(250);
+  assert.equal((await q("select number from product where id = $1", [prod.id]))[0].number, "076");
+
+  await p.goto(`${B}/admin/catalog`);
+  await p.click("a:has-text('Фото с Яндекс.Диска')");
+  await p.getByLabel("Ссылка на папку").fill("https://disk.yandex.ru/d/e2eKii");
+  await p.getByLabel("Категория для новых товаров").selectOption({ label: "Тест E2E" });
+  await p.click("button:has-text('Посмотреть, что в папке')");
+  await p.waitForSelector("text=номеров — 3, фото — 5");
+  const table = await p.locator("table").innerText();
+  assert.match(table, /76\s+.*\s+новых 1/, "76.jpg — к товару с номером 076");
+  assert.match(table, /77\s+будет создан: Longoni Ego\s+новых 2/, "папка «77 Longoni Ego» — новый товар");
+  assert.match(table, /78\s+будет создан\s+новых 2/);
+  assert.ok(await p.locator("text=/Без номера в названии, пропускаем: без номера\\.jpg/").count(), "фото без номера — пропущено");
+
+  await p.click("button:has-text('Загрузить 5 фото')");
+  await p.waitForSelector("text=Готово: фото добавлено — 5, новых товаров — 2", { timeout: 60_000 });
+  assert.equal((await q("select count(*)::int n from product_image where product_id = $1", [prod.id]))[0].n, before + 1);
+  const made = await q("select p.name, p.number, p.visibility, p.price, (select count(*)::int from product_image i where i.product_id = p.id) photos from product p where p.number in ('77','78') order by p.number");
+  assert.deepEqual(
+    made.map((r) => ({ ...r })),
+    [
+      { name: "Longoni Ego №77", number: "77", visibility: "DRAFT", price: 0, photos: 2 },
+      { name: "Товар №78", number: "78", visibility: "DRAFT", price: 0, photos: 2 },
+    ],
+  );
+
+  // Второй раз — ничего нового
+  await p.click("button:has-text('Посмотреть, что в папке')");
+  await p.waitForSelector("button:has-text('Новых фото нет')");
+  assert.equal((await q("select count(*)::int n from photo_import"))[0].n, 5);
+
+  // Номер виден в каталоге, у копии товара номера нет (номер — один на товар)
+  await p.goto(`${B}/admin/catalog`);
+  assert.ok(await p.locator("text=№77").count());
+});

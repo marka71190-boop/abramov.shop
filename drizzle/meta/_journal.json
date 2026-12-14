@@ -526,6 +526,13 @@
       "when": 1795704558605,
       "tag": "0074_reopen_wholesale",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1797249749769,
+      "tag": "0075_product_number_photo_import",
+      "breakpoints": true
     }
   ]
 }

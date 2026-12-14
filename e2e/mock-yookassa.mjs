@@ -59,6 +59,36 @@ http
         if (path.startsWith("/search/")) return html(200, "<div>По данному запросу ничего не найдено...</div>");
         return html(404, "404");
       }
+      // Яндекс.Диск (как cloud-api.yandex.net): публичная папка с фото киев по номерам
+      if (req.url.startsWith("/yadisk/")) {
+        const u = new URL(req.url, "http://x");
+        const png = "iVBORw0KGgoAAAANSUhEUgAAACgAAAAoCAIAAAADnC86AAAAMElEQVR4nO3NQQkAAAgEsAtmTjMZyxKCn8H+y3S9iFgsFovFYrFYLBaLxWKxWHxnAavAAxcOI1nQAAAAAElFTkSuQmCC";
+        const f = (path, i) => ({ name: path.split("/").pop(), type: "file", path, md5: `md5-${path}`, size: 1000, mime_type: "image/jpeg", media_type: "image", i });
+        const tree = {
+          "/": [
+            { name: "77 Longoni Ego", type: "dir", path: "/77 Longoni Ego" },
+            f("/76.jpg"),
+            f("/78.jpg"),
+            f("/78 (2).jpg"),
+            f("/без номера.jpg"),
+            { name: "заметки.txt", type: "file", path: "/заметки.txt", md5: "t", size: 10, mime_type: "text/plain", media_type: "document" },
+          ],
+          "/77 Longoni Ego": [f("/77 Longoni Ego/a.jpg"), f("/77 Longoni Ego/b.jpg")],
+        };
+        if (u.pathname === "/yadisk/file") {
+          res.writeHead(200, { "Content-Type": "image/png" });
+          return res.end(Buffer.from(png, "base64"));
+        }
+        if (u.searchParams.get("public_key") !== "https://disk.yandex.ru/d/e2eKii") return send(404, { error: "DiskNotFoundError" });
+        const path = u.searchParams.get("path") || "/";
+        if (u.pathname === "/yadisk/v1/disk/public/resources") {
+          if (tree[path]) return send(200, { name: path === "/" ? "Кии E2E" : path.slice(1), type: "dir", path, _embedded: { items: tree[path], total: tree[path].length, limit: 500, offset: 0 } });
+          const item = Object.values(tree).flat().find((x) => x.path === path);
+          return item ? send(200, item) : send(404, { error: "DiskNotFoundError" });
+        }
+        if (u.pathname === "/yadisk/v1/disk/public/resources/download") return send(200, { href: `http://127.0.0.1:${port}/yadisk/file?p=${encodeURIComponent(path)}` });
+        return send(404, {});
+      }
       // Курсы ЦБ для счёта в валюте (как https://www.cbr.ru/scripts/XML_daily.asp)
       if (req.method === "GET" && req.url.startsWith("/cbr")) {
         res.writeHead(200, { "Content-Type": "application/xml" });

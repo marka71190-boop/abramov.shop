@@ -24,6 +24,7 @@ export default async function CatalogAdmin() {
         name: s.product.name,
         slug: s.product.slug,
         sku: s.product.sku,
+        number: s.product.number,
         price: s.product.price,
         channel: s.product.channel,
         visibility: s.product.visibility,
@@ -63,6 +64,9 @@ export default async function CatalogAdmin() {
           </Link>
           <Link className="btn btn--line btn--sm" href="/admin/catalog/bundles">
             Комплекты
+          </Link>
+          <Link className="btn btn--line btn--sm" href="/admin/catalog/photos">
+            Фото с Яндекс.Диска
           </Link>
           <Link className="btn btn--line btn--sm" href="/admin/catalog/import">
             Загрузить из Excel
@@ -193,7 +197,7 @@ export default async function CatalogAdmin() {
                           </span>
                         )}
                         <div className="muted small">
-                          {[p.category ?? "без категории", p.sku]
+                          {[p.category ?? "без категории", p.sku, p.number ? `№${p.number}` : null]
                             .filter(Boolean)
                             .join(" · ")}
                         </div>

@@ -306,6 +306,7 @@ const ProductIn = z.object({
   price: z.string(),
   oldPrice: z.string().optional(),
   sku: z.string().trim().max(60).optional(),
+  number: z.string().trim().max(40, "Номер — до 40 символов").regex(/^[\p{L}\d.\/-]*$/u, "Номер — буквы, цифры, точка, дефис; без пробелов").optional(),
   visibility: z.enum(["DRAFT", "HIDDEN", "PUBLISHED"]),
   publishAt: z.string().optional(),
   limitedTotal: z.string().optional(),
@@ -412,6 +413,7 @@ export async function saveProduct(_: ActionState, form: FormData): Promise<Actio
     price,
     oldPrice,
     sku,
+    number: d.number?.trim() || null,
     visibility: d.visibility,
     publishAt: mskDate(d.publishAt),
     isLimited,
@@ -499,6 +501,7 @@ export async function saveProduct(_: ActionState, form: FormData): Promise<Actio
     const text = e instanceof Error ? e.message + String((e as { cause?: unknown }).cause) : "";
     if (/unique|duplicate/i.test(text)) {
       if (/sku/i.test(text)) return { error: "Такой артикул уже есть у другого товара или варианта" };
+      if (/number/i.test(text)) return { error: "Такой номер уже есть у другого товара" };
       return { error: "Товар с таким адресом уже есть" };
     }
     throw e;

@@ -33,8 +33,8 @@ export async function duplicateProduct(id: string) {
     db.select().from(s.productAttribute).where(eq(s.productAttribute.productId, id)),
     db.select().from(s.productRelated).where(eq(s.productRelated.productId, id)),
   ]);
-  const { id: _id, slug: _slug, sku: _sku, previewToken: _pt, createdAt: _c, updatedAt: _u, variants, images, ...rest } = src;
-  void [_id, _slug, _sku, _pt, _c, _u];
+  const { id: _id, slug: _slug, sku: _sku, number: _num, previewToken: _pt, createdAt: _c, updatedAt: _u, variants, images, ...rest } = src;
+  void [_id, _slug, _sku, _num, _pt, _c, _u];
   const name = `${src.name} (копия)`;
   const slug = await freeSlug(src.slug);
   const { nextSku } = await import("@/lib/sku");
@@ -77,6 +77,7 @@ const CueIn = z.object({
   images: z.string(),
   attrs: z.string().max(20_000),
   construction: z.string().max(60).default(""),
+  number: z.string().trim().max(40, "Номер — до 40 символов").regex(/^[\p{L}\d.\/-]*$/u, "Номер — буквы, цифры, точка, дефис; без пробелов").optional(),
 });
 
 export type QuickState = { error?: string; ok?: { id: string; slug: string; previewToken: string; name: string; published: boolean } };
@@ -112,6 +113,9 @@ export async function quickCue(_: QuickState, form: FormData): Promise<QuickStat
     ? { lengthCm: 65, widthCm: 12, heightCm: 12 }
     : /3\/4/.test(d.construction) ? { lengthCm: 115, widthCm: 12, heightCm: 12 } : /1\/2/.test(d.construction) ? { lengthCm: 85, widthCm: 12, heightCm: 12 } : { lengthCm: 150, widthCm: 10, heightCm: 10 };
   const name = d.name.replace(/\s+/g, " ");
+  const number = d.number?.trim() || null;
+  if (number && (await db.query.product.findFirst({ where: eq(s.product.number, number), columns: { id: true } })))
+    return { error: `Номер ${number} уже есть у другого товара` };
   const slug = await freeSlug(name);
   const { nextSku } = await import("@/lib/sku");
   const sku = await nextSku(d.categoryId);
@@ -122,6 +126,7 @@ export async function quickCue(_: QuickState, form: FormData): Promise<QuickStat
         name,
         slug,
         sku,
+        number,
         categoryId: d.categoryId,
         description: d.description.trim(),
         price: rubToKop(d.price),

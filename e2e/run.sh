@@ -21,6 +21,8 @@ export PASSKEY_ORIGIN=http://localhost:3000 TRUSTED_ORIGINS=http://localhost:300
 export ROBOKASSA_LOGIN=e2e ROBOKASSA_PASSWORD1=e2e-pass1 ROBOKASSA_PASSWORD2=e2e-pass2 ROBOKASSA_TEST=1 CBR_RATES_URL=http://127.0.0.1:4010/cbr
 # Сайт поставщика для заполнения карточек — заглушка
 export FORTU_URL=http://127.0.0.1:4010/fortu
+# Яндекс.Диск для загрузки фото по номерам — заглушка
+export YADISK_API_URL=http://127.0.0.1:4010/yadisk
 export NODE_ENV=production
 
 pids=()

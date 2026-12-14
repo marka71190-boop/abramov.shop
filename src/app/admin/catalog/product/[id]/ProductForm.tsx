@@ -38,6 +38,7 @@ export interface ProductData {
   price: number;
   oldPrice: number | null;
   sku: string | null;
+  number: string | null;
   visibility: "DRAFT" | "HIDDEN" | "PUBLISHED";
   publishAt: Date | null;
   isLimited: boolean;
@@ -351,6 +352,10 @@ export function ProductForm({
           <label className="field">
             Артикул
             <input className="input" name="sku" defaultValue={product?.sku ?? ""} placeholder="Пусто — подставится сам" />
+          </label>
+          <label className="field">
+            Номер (для фото с Яндекс.Диска)
+            <input className="input" name="number" defaultValue={product?.number ?? ""} placeholder="Например, 15" maxLength={40} />
           </label>
           <label className="field">
             Цена, ₽

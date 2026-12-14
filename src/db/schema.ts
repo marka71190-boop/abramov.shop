@@ -326,6 +326,8 @@ export const product = pgTable("product", {
   oldPrice: integer("old_price"),
   sku: text("sku").unique(),
   oldSku: text("old_sku"), // артикул до перехода «артикул = штрихкод»: по нему находим старые файлы и этикетки
+  // Свой номер товара (у киев — номер на кие): по нему фото с Яндекс.Диска находят свой товар («15.jpg», «15_2.jpg», папка «15»)
+  number: text("number").unique(),
   visibility: visibilityEnum("visibility").default("DRAFT").notNull(),
   publishAt: ts("publish_at"),
   previewToken: previewToken(),
@@ -462,6 +464,20 @@ export const productImage = pgTable("product_image", {
   alt: text("alt").default("").notNull(),
   sortOrder: integer("sort_order").default(0).notNull(),
 });
+
+/** Какие фото уже взяли с Яндекс.Диска: повторная загрузка той же папки не добавит их второй раз */
+export const photoImport = pgTable(
+  "photo_import",
+  {
+    source: text("source").primaryKey(), // «yadisk:<md5 файла>»
+    productId: text("product_id")
+      .notNull()
+      .references(() => product.id, { onDelete: "cascade" }),
+    url: text("url").notNull(), // /media/<id>
+    createdAt: createdAt(),
+  },
+  (t) => [index("photo_import_product_idx").on(t.productId)],
+);
 
 // ============================================================
 // Заказы, оплаты ЮKassa, доставка СДЭК

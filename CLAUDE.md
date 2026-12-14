@@ -41,6 +41,7 @@ Next.js 16 · React 19 · TypeScript · PostgreSQL · Drizzle ORM · Better Auth
 | Каталог, характеристики, импорт Excel | `src/app/admin/catalog`, `src/lib/attributes*.ts`, `src/lib/catalog-import.ts` |
 | Поставщик «Фортуна» (fortu.ru) | `src/lib/fortu.ts`, `src/lib/fortu-parse.ts`, `src/app/admin/catalog/supplier` |
 | Описания товаров (свой генератор по правилам) | `src/lib/describe.ts` |
+| Фото с Яндекс.Диска по номеру товара (`product.number`), автосоздание черновиков | `src/lib/yadisk.ts`, `src/lib/yadisk-parse.ts`, `src/app/admin/catalog/photos` (в тестах — заглушка `YADISK_API_URL`) |
 | Склад, клубы, ячейки, этикетки, «Что докупить», заказы поставщикам | `src/app/admin/stock`, `src/lib/club-stock.ts`, `src/lib/reorder.ts`, `src/lib/bins.ts` |
 | Касса, смены, зарплата кассира (процент от выручки) | `src/app/admin/pos`, `src/app/kassa`, `src/lib/pos*.ts` |
 | Заказы, ЮKassa, СДЭК, возвраты | `src/lib/orders.ts`, `src/lib/yookassa.ts`, `src/lib/cdek.ts`, `src/lib/returns.ts` |

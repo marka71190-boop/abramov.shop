@@ -185,6 +185,11 @@ export function QuickCueForm({ categories, defaultCategory, fields }: { categori
             <input className="input" name="oldPrice" type="number" min={1} step="1" inputMode="numeric" />
           </label>
           <label className="field">
+            Номер кия
+            <input className="input" name="number" maxLength={40} placeholder="Например, 15" />
+            <span className="muted small">Фото с Яндекс.Диска с этим номером в названии сами попадут в карточку</span>
+          </label>
+          <label className="field">
             Количество
             <input className="input" name="qty" type="number" min={0} max={1000} defaultValue={1} inputMode="numeric" />
             <span className="muted small">1 — штучный экземпляр: когда продадут, покажем «Продан» и похожие</span>
