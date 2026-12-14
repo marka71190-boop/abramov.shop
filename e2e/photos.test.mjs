@@ -57,3 +57,30 @@ test("фото с Яндекс.Диска: по номеру в названии
   await p.goto(`${B}/admin/catalog`);
   assert.ok(await p.locator("text=№77").count());
 });
+
+test("галерея товара: фото меняется сразу, без анимации и пустого кадра", async () => {
+  const p = await page(b, { viewport: { width: 1200, height: 900 } });
+  // Товар №77 из прошлого теста: два фото с Яндекс.Диска — публикуем
+  const [prod] = await q("update product set visibility = 'PUBLISHED', price = 1500000 where number = '77' returning slug");
+  await p.goto(`${B}/product/${prod.slug}`);
+  const main = p.locator(".gallery__main img");
+  await main.evaluate((el) => (window.__galleryImg = el));
+  assert.equal(await p.locator(".gallery__count").innerText(), "1 / 2");
+  assert.doesNotMatch(await p.locator(".gallery__main").evaluate((el) => getComputedStyle(el).transitionProperty), /aspect-ratio/, "рамка не анимируется");
+  const first = await main.getAttribute("src");
+  await p.locator(".gallery__main").hover();
+  await p.click("button[aria-label='Следующее фото']");
+  await p.waitForFunction(() => document.querySelector(".gallery__count")?.textContent === "2 / 2");
+  const now = await main.evaluate((el) => ({ src: el.getAttribute("src"), ready: el.complete && el.naturalWidth > 0, same: el === window.__galleryImg }));
+  assert.notEqual(now.src, first, "показано другое фото");
+  assert.ok(now.ready, "новое фото уже загружено — пустого кадра нет");
+  assert.ok(now.same, "картинка заменяется на месте, без перерисовки");
+
+  // На весь экран — так же
+  await main.click();
+  await p.waitForSelector(".lightbox");
+  assert.equal(await p.locator(".lightbox__count").innerText(), "2 / 2");
+  await p.click(".lightbox__nav--next");
+  await p.waitForFunction(() => document.querySelector(".lightbox__count")?.textContent === "1 / 2");
+  assert.ok(await p.locator(".lightbox__stage img").evaluate((el) => el.complete && el.naturalWidth > 0));
+});

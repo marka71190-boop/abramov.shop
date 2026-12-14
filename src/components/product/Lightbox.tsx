@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { usePreloaded, type Prep } from "./usePreloaded";
 
 export interface LightboxImage {
   url: string;
@@ -9,7 +10,10 @@ export interface LightboxImage {
 }
 
 const MAX_ZOOM = 4; // во сколько раз можно увеличить сверх «целиком»
-const LONG = 2.6; // фото длиннее — это кий во весь рост: открываем крупнее и листаем вдоль
+const LONG = 2.6;
+const prepFull: Prep<LightboxImage> = (el, im) => {
+  el.src = im.url;
+}; // фото длиннее — это кий во весь рост: открываем крупнее и листаем вдоль
 
 /**
  * Фото на весь экран: увеличение щипком, колесом с Ctrl или трекпадом, двойным тапом и кнопками;
@@ -22,7 +26,9 @@ export function Lightbox({ images, start, onClose }: { images: LightboxImage[]; 
   const [scale, setScale] = useState(0);
   const box = useRef<HTMLDivElement>(null);
   const anchor = useRef<{ x: number; y: number; from: number } | null>(null);
-  const img = images[i];
+  // Листаем без пустого кадра: новое фото показываем, когда оно уже загружено
+  const img = usePreloaded(images, i, prepFull);
+  const at = img ? Math.max(0, images.indexOf(img)) : i;
 
   // Размер окна
   useLayoutEffect(() => {
@@ -35,8 +41,8 @@ export function Lightbox({ images, start, onClose }: { images: LightboxImage[]; 
     return () => ro.disconnect();
   }, []);
 
-  // Размер фото: из базы или после загрузки
-  useEffect(() => {
+  // Размер фото: из базы или после загрузки (до отрисовки — чтобы не мелькнул прежний размер)
+  useLayoutEffect(() => {
     setScale(0);
     if (img?.w && img?.h) setSize({ w: img.w, h: img.h });
     else setSize(null);
@@ -174,7 +180,7 @@ export function Lightbox({ images, start, onClose }: { images: LightboxImage[]; 
   return (
     <div className="lightbox" role="dialog" aria-modal="true" aria-label="Фото товара">
       <div className="lightbox__bar">
-        <span className="lightbox__count">{images.length > 1 ? `${i + 1} / ${images.length}` : ""}</span>
+        <span className="lightbox__count">{images.length > 1 ? `${at + 1} / ${images.length}` : ""}</span>
         <div className="lightbox__tools">
           <button type="button" onClick={() => zoomTo(cur / 1.6)} disabled={!zoomed && !(long && cur > fit * 1.02)} aria-label="Уменьшить">
             −
@@ -219,7 +225,6 @@ export function Lightbox({ images, start, onClose }: { images: LightboxImage[]; 
       >
         <div className="lightbox__stage" style={w && h ? { width: Math.max(w, vp.w), height: Math.max(h, vp.h) } : undefined}>
           <img
-            key={img.url}
             src={img.url}
             alt={img.alt}
             draggable={false}

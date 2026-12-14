@@ -7,6 +7,7 @@ import { goal } from "@/lib/track";
 import { rub } from "@/lib/format";
 import { ecommerce } from "@/lib/track";
 import { Lightbox } from "./Lightbox";
+import { usePreloaded, type Prep } from "./usePreloaded";
 import { shortVariantNames } from "@/lib/variant-label";
 import { sized, srcSetFor } from "@/lib/img";
 
@@ -34,12 +35,25 @@ function photosFor(images: GalleryImage[], variantId: string | null, hasVariantP
   return own.length ? [...own, ...common] : common.length ? common : images;
 }
 
+const SIZES = "(max-width: 900px) 100vw, 600px";
+/** Так же, как главное фото галереи: тот же srcSet — подготовленное фото браузер покажет сразу из памяти */
+const prepMain: Prep<GalleryImage> = (el, im) => {
+  const set = srcSetFor(im.url, [640, 1200]);
+  if (set) {
+    el.sizes = SIZES;
+    el.srcset = set;
+  }
+  el.src = sized(im.url, 1200);
+};
+
 export function Gallery({ images, badge }: { images: GalleryImage[]; badge?: string }) {
   const [i, setI] = useState(0);
   const [open, setOpen] = useState(false);
   const touch = useRef<number | null>(null);
   useEffect(() => setI(0), [images]);
-  const cur = images[Math.min(i, images.length - 1)];
+  // Новое фото появляется сразу целиком: пока грузится — остаётся прежнее, без анимации и пустого кадра
+  const cur = usePreloaded(images, i, prepMain);
+  const shownAt = cur ? Math.max(0, images.indexOf(cur)) : 0;
   const go = useCallback((d: number) => setI((x) => (x + d + images.length) % images.length), [images.length]);
   if (!cur) return <div className="gallery__main" style={{ aspectRatio: "1" }} />;
   // Кий во весь рост — очень длинное фото: рамка не ниже 2,2:1, а фото рассматривают в увеличении
@@ -63,14 +77,14 @@ export function Gallery({ images, badge }: { images: GalleryImage[]; badge?: str
           if (e.key === "ArrowRight") go(1);
           if (e.key === "ArrowLeft") go(-1);
         }}
-        aria-label={images.length > 1 ? `Фото ${i + 1} из ${images.length}` : undefined}
+        aria-label={images.length > 1 ? `Фото ${shownAt + 1} из ${images.length}` : undefined}
       >
         <img
           src={sized(cur.url, 1200)}
           srcSet={srcSetFor(cur.url, [640, 1200])}
-          sizes="(max-width: 900px) 100vw, 600px"
+          sizes={SIZES}
           alt={cur.alt}
-          fetchPriority={i === 0 ? "high" : undefined}
+          fetchPriority={shownAt === 0 ? "high" : undefined}
           onClick={() => setOpen(true)}
           style={{ cursor: "zoom-in" }}
         />
@@ -95,7 +109,7 @@ export function Gallery({ images, badge }: { images: GalleryImage[]; badge?: str
               ›
             </button>
             <span className="gallery__count">
-              {i + 1} / {images.length}
+              {shownAt + 1} / {images.length}
             </span>
           </>
         )}
@@ -109,7 +123,7 @@ export function Gallery({ images, badge }: { images: GalleryImage[]; badge?: str
           ))}
         </div>
       )}
-      {open && <Lightbox images={images} start={Math.min(i, images.length - 1)} onClose={() => setOpen(false)} />}
+      {open && <Lightbox images={images} start={shownAt} onClose={() => setOpen(false)} />}
     </div>
   );
 }

@@ -2349,7 +2349,6 @@ h3 {
   border: 1px solid var(--c-line);
   overflow: hidden;
   outline-offset: -2px;
-  transition: aspect-ratio 0.2s;
 }
 .gallery__main img {
   width: 100%;
