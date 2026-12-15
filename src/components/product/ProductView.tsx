@@ -49,29 +49,79 @@ const prepMain: Prep<GalleryImage> = (el, im) => {
 export function Gallery({ images, badge }: { images: GalleryImage[]; badge?: string }) {
   const [i, setI] = useState(0);
   const [open, setOpen] = useState(false);
-  const touch = useRef<number | null>(null);
   useEffect(() => setI(0), [images]);
   // Новое фото появляется сразу целиком: пока грузится — остаётся прежнее, без анимации и пустого кадра
   const cur = usePreloaded(images, i, prepMain);
   const shownAt = cur ? Math.max(0, images.indexOf(cur)) : 0;
   const go = useCallback((d: number) => setI((x) => (x + d + images.length) % images.length), [images.length]);
+
+  // Свайп пальцем: фото едет за пальцем, соседнее выезжает рядом; отпустили — плавно доезжает или возвращается
+  const n = images.length;
+  const frame = useRef<HTMLDivElement>(null);
+  const touch = useRef<{ x: number; y: number; t: number; dir: "x" | "y" | null } | null>(null);
+  const [dx, setDx] = useState(0);
+  // Доезжаем к соседнему фото; done — анимация закончилась. Ленту сбрасываем, когда и доехали, и фото уже на месте
+  const [slide, setSlide] = useState<{ from: number; to: number; dir: 1 | -1; done: boolean } | null>(null);
+  const [snap, setSnap] = useState(false); // плавно возвращаемся на место
+  const settling = !!slide && (!slide.done || shownAt !== slide.to);
+  useEffect(() => {
+    if (slide && slide.done && shownAt === slide.to) setSlide(null);
+  }, [slide, shownAt]);
+  useEffect(() => {
+    if (!slide || slide.done) return;
+    // Если браузер не прислал конец анимации (например, анимации отключены в телефоне) — всё равно заканчиваем
+    const t = setTimeout(() => setSlide((x) => (x ? { ...x, done: true } : x)), 450);
+    return () => clearTimeout(t);
+  }, [slide]);
+  const width = () => frame.current?.clientWidth || 1;
+  const onTouchStart = (e: React.TouchEvent) => {
+    if (n < 2 || slide || e.touches.length > 1) return;
+    touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now(), dir: null };
+    setSnap(false);
+  };
+  const onTouchMove = (e: React.TouchEvent) => {
+    const t = touch.current;
+    if (!t || e.touches.length > 1) return;
+    const mx = e.touches[0].clientX - t.x;
+    const my = e.touches[0].clientY - t.y;
+    if (!t.dir && Math.abs(mx) + Math.abs(my) > 8) t.dir = Math.abs(mx) > Math.abs(my) ? "x" : "y";
+    if (t.dir === "x") setDx(mx);
+  };
+  const onTouchEnd = () => {
+    const t = touch.current;
+    touch.current = null;
+    if (!t || t.dir !== "x") return setDx(0);
+    const fast = Math.abs(dx) > 30 && Date.now() - t.t < 250;
+    if (Math.abs(dx) > width() * 0.2 || fast) {
+      const dir = dx < 0 ? 1 : -1;
+      const to = (shownAt + dir + n) % n;
+      setSlide({ from: shownAt, to, dir, done: false });
+      setI(to);
+    } else setSnap(true);
+    setDx(0);
+  };
+  // Где сейчас лента «предыдущее · текущее · следующее»: в процентах ширины и пикселях от пальца
+  const shift = settling ? -100 - slide!.dir * 100 : -100;
+  const moving = settling || snap;
+  // Пока лента едет — она держит фото, с которого начали, чтобы ничего не перескочило
+  const at = settling ? slide!.from : shownAt;
+  const base = images[at] ?? cur;
+
   if (!cur) return <div className="gallery__main" style={{ aspectRatio: "1" }} />;
   // Кий во весь рост — очень длинное фото: рамка не ниже 2,2:1, а фото рассматривают в увеличении
-  const long = !!(cur.w && cur.h && cur.w / cur.h > 2.2);
-  const ratio = cur.w && cur.h ? (long ? "2.2" : `${cur.w} / ${cur.h}`) : "1";
+  const long = !!(base?.w && base.h && base.w / base.h > 2.2);
+  const ratio = base?.w && base.h ? (long ? "2.2" : `${base.w} / ${base.h}`) : "1";
 
   return (
     <div className="gallery">
       <div
         className="gallery__main"
         style={{ aspectRatio: ratio }}
-        onTouchStart={(e) => (touch.current = e.touches[0].clientX)}
-        onTouchEnd={(e) => {
-          if (touch.current === null) return;
-          const dx = e.changedTouches[0].clientX - touch.current;
-          if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1);
-          touch.current = null;
-        }}
+        ref={frame}
+        onTouchStart={onTouchStart}
+        onTouchMove={onTouchMove}
+        onTouchEnd={onTouchEnd}
+        onTouchCancel={onTouchEnd}
         tabIndex={images.length > 1 ? 0 : -1}
         onKeyDown={(e) => {
           if (e.key === "ArrowRight") go(1);
@@ -79,15 +129,46 @@ export function Gallery({ images, badge }: { images: GalleryImage[]; badge?: str
         }}
         aria-label={images.length > 1 ? `Фото ${shownAt + 1} из ${images.length}` : undefined}
       >
-        <img
-          src={sized(cur.url, 1200)}
-          srcSet={srcSetFor(cur.url, [640, 1200])}
-          sizes={SIZES}
-          alt={cur.alt}
-          fetchPriority={shownAt === 0 ? "high" : undefined}
-          onClick={() => setOpen(true)}
-          style={{ cursor: "zoom-in" }}
-        />
+        {n > 1 ? (
+          <div
+            className="gallery__track"
+            style={{ transform: `translateX(calc(${shift}% + ${dx}px))`, transition: moving ? "transform 0.3s cubic-bezier(0.22, 0.61, 0.36, 1)" : "none" }}
+            onTransitionEnd={(e) => {
+              if (e.target !== e.currentTarget) return;
+              setSnap(false);
+              setSlide((x) => (x ? { ...x, done: true } : x));
+            }}
+          >
+            {[-1, 0, 1].map((d) => {
+              const im = images[(at + d + n) % n] ?? cur;
+              return (
+                <img
+                  key={d}
+                  className={d === 0 ? "gallery__cur" : undefined}
+                  src={sized(im.url, 1200)}
+                  srcSet={srcSetFor(im.url, [640, 1200])}
+                  sizes={SIZES}
+                  alt={d === 0 ? im.alt : ""}
+                  aria-hidden={d === 0 ? undefined : true}
+                  draggable={false}
+                  fetchPriority={d === 0 && at === 0 ? "high" : undefined}
+                  onClick={d === 0 ? () => setOpen(true) : undefined}
+                  style={d === 0 ? { cursor: "zoom-in" } : undefined}
+                />
+              );
+            })}
+          </div>
+        ) : (
+          <img
+            src={sized(cur.url, 1200)}
+            srcSet={srcSetFor(cur.url, [640, 1200])}
+            sizes={SIZES}
+            alt={cur.alt}
+            fetchPriority={shownAt === 0 ? "high" : undefined}
+            onClick={() => setOpen(true)}
+            style={{ cursor: "zoom-in" }}
+          />
+        )}
         {badge && <span className="tag">{badge}</span>}
         {long && (
           <button type="button" className="gallery__long" onClick={() => setOpen(true)}>

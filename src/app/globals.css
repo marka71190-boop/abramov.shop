@@ -2356,6 +2356,21 @@ h3 {
   object-fit: contain;
   display: block;
 }
+/* Свайп пальцем: лента «предыдущее · текущее · следующее», фото едет за пальцем */
+.gallery__main {
+  touch-action: pan-y pinch-zoom;
+}
+.gallery__track {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  will-change: transform;
+}
+.gallery__track img {
+  flex: 0 0 100%;
+  user-select: none;
+  -webkit-user-drag: none;
+}
 .gallery__main .tag {
   position: absolute;
   top: 16px;

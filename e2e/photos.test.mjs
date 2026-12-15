@@ -63,7 +63,7 @@ test("галерея товара: фото меняется сразу, без 
   // Товар №77 из прошлого теста: два фото с Яндекс.Диска — публикуем
   const [prod] = await q("update product set visibility = 'PUBLISHED', price = 1500000 where number = '77' returning slug");
   await p.goto(`${B}/product/${prod.slug}`);
-  const main = p.locator(".gallery__main img");
+  const main = p.locator(".gallery__main img.gallery__cur");
   await main.evaluate((el) => (window.__galleryImg = el));
   assert.equal(await p.locator(".gallery__count").innerText(), "1 / 2");
   assert.doesNotMatch(await p.locator(".gallery__main").evaluate((el) => getComputedStyle(el).transitionProperty), /aspect-ratio/, "рамка не анимируется");
@@ -83,4 +83,40 @@ test("галерея товара: фото меняется сразу, без 
   await p.click(".lightbox__nav--next");
   await p.waitForFunction(() => document.querySelector(".lightbox__count")?.textContent === "1 / 2");
   assert.ok(await p.locator(".lightbox__stage img").evaluate((el) => el.complete && el.naturalWidth > 0));
+});
+
+test("галерея на телефоне: фото плавно едет за пальцем и доезжает до следующего", async () => {
+  const p = await page(b, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const [prod] = await q("select slug from product where number = '77'");
+  await p.goto(`${B}/product/${prod.slug}`);
+  await p.waitForFunction(() => document.querySelector(".gallery__cur")?.complete);
+  const touch = (type, x) =>
+    p.evaluate(
+      ([type, x]) => {
+        const el = document.querySelector(".gallery__main");
+        const r = el.getBoundingClientRect();
+        const t = new Touch({ identifier: 1, target: el, clientX: x, clientY: r.top + r.height / 2 });
+        el.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === "touchend" ? [] : [t], changedTouches: [t] }));
+      },
+      [type, x],
+    );
+  const track = () => p.locator(".gallery__track").evaluate((el) => ({ t: el.style.transform, tr: el.style.transition }));
+  await touch("touchstart", 300);
+  await touch("touchmove", 280);
+  await touch("touchmove", 200);
+  assert.deepEqual(await track(), { t: "translateX(calc(-100% - 100px))", tr: "none" }, "фото едет за пальцем");
+  await touch("touchend", 200);
+  assert.match((await track()).tr, /transform 0\.3s/, "после отпускания — плавно доезжает");
+  await p.waitForFunction(() => document.querySelector(".gallery__count")?.textContent === "2 / 2");
+  await p.waitForFunction(() => document.querySelector(".gallery__track")?.style.transition === "none");
+  assert.equal((await track()).t, "translateX(calc(-100% + 0px))", "доехали — лента на месте, показано второе фото");
+  assert.ok(await p.locator(".gallery__cur").evaluate((el) => el.complete && el.naturalWidth > 0));
+  // Короткий свайп — фото возвращается на место
+  await touch("touchstart", 300);
+  await touch("touchmove", 290);
+  await touch("touchmove", 280);
+  await touch("touchend", 280);
+  await p.waitForTimeout(500);
+  assert.equal(await p.locator(".gallery__count").innerText(), "2 / 2");
+  assert.equal((await track()).t, "translateX(calc(-100% + 0px))");
 });
