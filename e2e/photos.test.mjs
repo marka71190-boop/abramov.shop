@@ -120,3 +120,38 @@ test("галерея на телефоне: фото плавно едет за 
   assert.equal(await p.locator(".gallery__count").innerText(), "2 / 2");
   assert.equal((await track()).t, "translateX(calc(-100% + 0px))");
 });
+
+test("каталог: фото товара листаются в карточке — пальцем на телефоне и стрелками на компьютере", async () => {
+  const p = await page(b, { viewport: { width: 1200, height: 900 } });
+  await p.goto(`${B}/catalog/e2e`);
+  const card = p.locator(".pcard-wrap", { hasText: "Longoni Ego №77" });
+  await card.waitFor();
+  const slides = card.locator(".pcard__slides");
+  assert.equal(await slides.locator("img").count(), 2, "в карточке оба фото");
+  assert.equal(await slides.evaluate((el) => getComputedStyle(el).scrollSnapType), "x mandatory", "лента прилипает к кадру");
+  assert.equal(await card.locator(".pcard__dots span[data-on]").count(), 1);
+  if (process.env.E2E_SHOTS) await card.screenshot({ path: `${process.env.E2E_SHOTS}/card-photos.png` });
+  await card.hover();
+  await card.locator("button[aria-label='Следующее фото']").click();
+  await p.waitForFunction(() => {
+    const el = [...document.querySelectorAll(".pcard-wrap")].find((x) => x.textContent.includes("№77"));
+    return el?.querySelectorAll(".pcard__dots span")[1]?.hasAttribute("data-on");
+  });
+  assert.ok((await slides.evaluate((el) => el.scrollLeft)) > 100, "лента уехала ко второму фото");
+  assert.ok(await card.locator("button[aria-label='Следующее фото']").isDisabled(), "на последнем фото стрелки дальше нет");
+  // Нажатие на фото — открывает товар
+  await slides.locator("img").nth(1).click();
+  await p.waitForURL(/\/product\//);
+
+  // Телефон: стрелок нет, листают пальцем (лента прокручивается)
+  const m = await page(b, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  await m.goto(`${B}/catalog/e2e`);
+  const mc = m.locator(".pcard-wrap", { hasText: "Longoni Ego №77" });
+  await mc.waitFor();
+  assert.equal(await mc.locator(".pcard__arrow").first().evaluate((el) => getComputedStyle(el).display), "none");
+  await mc.locator(".pcard__slides").evaluate((el) => el.scrollTo({ left: el.clientWidth }));
+  await m.waitForFunction(() => {
+    const el = [...document.querySelectorAll(".pcard-wrap")].find((x) => x.textContent.includes("№77"));
+    return el?.querySelectorAll(".pcard__dots span")[1]?.hasAttribute("data-on");
+  });
+});

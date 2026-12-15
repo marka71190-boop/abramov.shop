@@ -26,6 +26,11 @@ export async function decorate(products: (typeof s.product.$inferSelect)[]) {
     return {
       ...p,
       image: images.find((i) => i.productId === p.id && !i.variantId) ?? images.find((i) => i.productId === p.id) ?? null,
+      // Фото для листания в карточке каталога: общие фото товара (не вариантов), до 6
+      photos: images
+        .filter((i) => i.productId === p.id && !i.variantId)
+        .slice(0, 6)
+        .map((i) => i.url),
       stock: own.reduce((a, v) => a + v.stock, 0),
       // Варианты для карточки: название, наличие, цена и своё фото — чтобы не заводить отдельную карточку на каждый
       variants: own.map((v) => ({

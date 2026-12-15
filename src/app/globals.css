@@ -624,6 +624,82 @@ h3 {
   width: 100%;
   background: var(--c-panel-2);
 }
+/* Листание фото в карточке каталога */
+.pcard__media {
+  position: relative;
+}
+.pcard__link.pcard__slides {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.pcard__slides::-webkit-scrollbar {
+  display: none;
+}
+.pcard__slides .pcard__img {
+  flex: 0 0 100%;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+.pcard__dots {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 8px;
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  pointer-events: none;
+}
+.pcard__dots span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.45);
+  box-shadow: 0 0 2px rgba(0, 0, 0, 0.5);
+  transition: background 0.2s;
+}
+.pcard__dots span[data-on] {
+  background: var(--c-gold);
+}
+.pcard__arrow {
+  position: absolute;
+  top: 50%;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(20, 20, 20, 0.7);
+  color: var(--c-text);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  transform: translateY(-50%);
+  opacity: 0;
+  transition: opacity 0.2s, background 0.2s;
+}
+.pcard__arrow--prev {
+  left: 8px;
+}
+.pcard__arrow--next {
+  right: 8px;
+}
+.pcard:hover .pcard__arrow:not(:disabled),
+.pcard__arrow:focus-visible {
+  opacity: 1;
+}
+.pcard__arrow:hover {
+  background: var(--c-gold);
+  color: #0a0a0a;
+}
+@media (hover: none) {
+  .pcard__arrow {
+    display: none;
+  }
+}
 .pcard__body {
   padding: 18px 20px 22px;
   display: flex;

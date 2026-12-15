@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { rub } from "@/lib/format";
 import type { RatingInfo } from "@/lib/reviews";
 import { FavoriteButton } from "./FavoriteButton";
@@ -24,6 +24,8 @@ interface CardProduct {
   oldPrice: number | null;
   stock: number;
   image: { url: string; alt: string } | null;
+  /** Все общие фото товара — листаются в карточке пальцем или стрелками */
+  photos?: string[];
   variants?: CardVariant[];
   /** Штучный экземпляр: «Единственный экземпляр» или «Продан» */
   isUnique?: boolean;
@@ -40,6 +42,14 @@ export function ProductCard({ p, rating, favorite, eager }: { p: CardProduct; ra
   const min = prices.length ? Math.min(...prices) : p.price;
   const max = prices.length ? Math.max(...prices) : p.price;
   const shown = hover?.image ?? p.image?.url ?? null;
+  // Листание фото: лента с прилипанием к кадру — пальцем плавно, как в галерее телефона
+  const photos = p.photos?.length ? p.photos : [];
+  const slides = useRef<HTMLAnchorElement>(null);
+  const [at, setAt] = useState(0);
+  const turn = (d: number) => {
+    const el = slides.current;
+    if (el) el.scrollBy({ left: d * el.clientWidth, behavior: "smooth" });
+  };
   const href = (v?: CardVariant) => `/product/${p.slug}${v ? `?v=${v.id}` : ""}`;
   const inStock = variants.filter((v) => v.stock > 0).length;
   // «Биток … бордовый» → «Бордовый»: в карточке место только для различия
@@ -50,18 +60,60 @@ export function ProductCard({ p, rating, favorite, eager }: { p: CardProduct; ra
   return (
     <div className="pcard-wrap">
       <div className="pcard">
-        <Link href={href(hover ?? undefined)} className="pcard__link" aria-label={p.name}>
-          {shown ? <img
-              className="pcard__img"
-              src={sized(shown, 640)}
-              srcSet={srcSetFor(shown, [320, 640])}
-              sizes="(max-width: 700px) 50vw, 300px"
-              alt={p.image?.alt ?? p.name}
-              loading={eager ? undefined : "lazy"}
-              fetchPriority={eager ? "high" : undefined}
-              decoding="async"
-            /> : <div className="pcard__img" />}
-        </Link>
+        {!hover?.image && photos.length > 1 ? (
+          <div className="pcard__media">
+            <Link
+              href={href()}
+              className="pcard__link pcard__slides"
+              aria-label={p.name}
+              ref={slides}
+              onScroll={(e) => {
+                const el = e.currentTarget;
+                const k = Math.round(el.scrollLeft / Math.max(1, el.clientWidth));
+                if (k !== at) setAt(k);
+              }}
+            >
+              {photos.map((u, k) => (
+                <img
+                  key={u + k}
+                  className="pcard__img"
+                  src={sized(u, 640)}
+                  srcSet={srcSetFor(u, [320, 640])}
+                  sizes="(max-width: 700px) 50vw, 300px"
+                  alt={k === 0 ? (p.image?.alt ?? p.name) : ""}
+                  loading={eager && k === 0 ? undefined : "lazy"}
+                  fetchPriority={eager && k === 0 ? "high" : undefined}
+                  decoding="async"
+                  draggable={false}
+                />
+              ))}
+            </Link>
+            <button type="button" className="pcard__arrow pcard__arrow--prev" aria-label="Предыдущее фото" disabled={at === 0} onClick={() => turn(-1)}>
+              ‹
+            </button>
+            <button type="button" className="pcard__arrow pcard__arrow--next" aria-label="Следующее фото" disabled={at >= photos.length - 1} onClick={() => turn(1)}>
+              ›
+            </button>
+            <div className="pcard__dots" aria-hidden="true">
+              {photos.map((u, k) => (
+                <span key={u + k} data-on={k === at || undefined} />
+              ))}
+            </div>
+          </div>
+        ) : (
+          <Link href={href(hover ?? undefined)} className="pcard__link" aria-label={p.name}>
+            {shown ? <img
+                className="pcard__img"
+                src={sized(shown, 640)}
+                srcSet={srcSetFor(shown, [320, 640])}
+                sizes="(max-width: 700px) 50vw, 300px"
+                alt={p.image?.alt ?? p.name}
+                loading={eager ? undefined : "lazy"}
+                fetchPriority={eager ? "high" : undefined}
+                decoding="async"
+              /> : <div className="pcard__img" />}
+          </Link>
+        )}
         <div className="pcard__body">
           <Link href={href()} className="pcard__name">
             {p.name}
