@@ -68,6 +68,7 @@ http
           "/": [
             { name: "77 Longoni Ego", type: "dir", path: "/77 Longoni Ego" },
             { name: "Мел", type: "dir", path: "/Мел" },
+            { name: "Аксессуары", type: "dir", path: "/Аксессуары" },
             f("/76.jpg"),
             f("/78.jpg"),
             f("/78 (2).jpg"),
@@ -76,6 +77,8 @@ http
           ],
           "/77 Longoni Ego": [f("/77 Longoni Ego/a.jpg"), f("/77 Longoni Ego/b.jpg")],
           "/Мел": [f("/Мел/205 Мел Taom.jpg")],
+          // Тот же номер 76, что у кия, — но это аксессуар: фото не должно уйти к кию
+          "/Аксессуары": [f("/Аксессуары/76 Держатель мела.jpg")],
         };
         if (u.pathname === "/yadisk/file") {
           res.writeHead(200, { "Content-Type": "image/png" });

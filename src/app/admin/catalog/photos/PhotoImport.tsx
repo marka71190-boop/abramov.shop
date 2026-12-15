@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import type { DiskScan, GroupResult, PhotoGroup } from "@/lib/yadisk";
-import { importPhotos, photosDone, scanPhotos } from "./actions";
+import { importPhotos, matchInCategory, photosDone, scanPhotos } from "./actions";
 
 const CHUNK = 5; // фото за один запрос: не ждём долго и видим, как идёт
 
@@ -16,18 +16,22 @@ export function PhotoImport({ categories, link: link0, create: create0, category
   const [busy, setBusy] = useState<"" | "scan" | "load">("");
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [results, setResults] = useState<GroupResult[] | null>(null);
-  const [picked, setPicked] = useState<Set<string>>(new Set()); // какие номера выгружать
-  const [folderCat, setFolderCat] = useState<Record<string, string>>({}); // категория новых товаров для каждой папки
+  const [picked, setPicked] = useState<Set<string>>(new Set()); // какие товары (папка + номер) выгружать
+  const [matching, setMatching] = useState("");
 
   const can = (g: PhotoGroup) => g.fresh > 0 && (!!g.product || create);
-  /** Папка «Мел» → категория «Мел»; «Кии / Longoni» → «Кии». Не нашли — общая категория */
-  const guessCat = (folder: string) => {
-    const parts = folder.toLowerCase().split(" / ").reverse();
-    for (const part of parts) {
-      const c = categories.find((x) => x.name.toLowerCase() === part) ?? categories.find((x) => part.startsWith(x.name.toLowerCase()) || x.name.toLowerCase().startsWith(part));
-      if (c) return c.id;
-    }
-    return categoryId;
+  /** Сменили категорию папки — номера ищем уже в ней (кий №15 и аксессуар №15 — разные товары) */
+  const setFolderCategory = async (folder: string, cat: string) => {
+    if (!scan) return;
+    setMatching(folder);
+    const list = scan.groups.filter((g) => g.folder === folder);
+    const found = await matchInCategory(
+      list.map((g) => g.number),
+      cat,
+    ).catch(() => null);
+    setMatching("");
+    if (!found) return setError("Нет связи с сайтом — попробуйте ещё раз");
+    setScan((sc) => (sc ? { ...sc, groups: sc.groups.map((g) => (g.folder === folder ? { ...g, categoryId: cat, product: found[g.number] ?? null } : g)) } : sc));
   };
 
   const look = async () => {
@@ -40,15 +44,14 @@ export function PhotoImport({ categories, link: link0, create: create0, category
       const sc = r.scan;
       setScan(sc);
       // Сразу отмечено всё, где есть новые фото; снять ненужное — галочкой у папки или номера
-      setPicked(new Set(sc.groups.filter((g) => g.fresh > 0).map((g) => g.number)));
-      setFolderCat(Object.fromEntries([...new Set(sc.groups.map((g) => g.folder))].map((f) => [f, f ? guessCat(f) : categoryId])));
+      setPicked(new Set(sc.groups.filter((g) => g.fresh > 0).map((g) => g.key)));
     } else {
       setScan(null);
       setError(r.error ?? "Не получилось прочитать папку");
     }
   };
 
-  const todo = scan ? scan.groups.filter((g) => can(g) && picked.has(g.number)) : [];
+  const todo = scan ? scan.groups.filter((g) => can(g) && picked.has(g.key)) : [];
   const folders = scan ? [...new Set(scan.groups.map((g) => g.folder))] : [];
   const toggle = (nums: string[], on: boolean) =>
     setPicked((x) => {
@@ -68,19 +71,21 @@ export function PhotoImport({ categories, link: link0, create: create0, category
     setProgress({ done: 0, total });
     const out = new Map<string, GroupResult>();
     let done = 0;
+    // Номер этой загрузки: её потом можно отменить целиком
+    const batch = crypto.randomUUID();
     for (const g of todo) {
       for (let i = 0; i < g.files.length; i += CHUNK) {
         const part = g.files.slice(i, i + CHUNK);
-        const r = await importPhotos({ link: scan.link, number: g.number, name: g.name, paths: part.map((f) => f.path), create, categoryId: folderCat[g.folder] ?? categoryId }).catch(() => ({
+        const r = await importPhotos({ link: scan.link, number: g.number, name: g.name, paths: part.map((f) => f.path), create, categoryId: g.categoryId, batch }).catch(() => ({
           error: "Нет связи с сайтом",
         }));
         if ("result" in r && r.result) {
-          const prev = out.get(g.number);
-          out.set(g.number, prev ? { ...prev, created: prev.created || r.result.created, added: prev.added + r.result.added, failed: prev.failed + r.result.failed } : r.result);
+          const prev = out.get(g.key);
+          out.set(g.key, prev ? { ...prev, created: prev.created || r.result.created, added: prev.added + r.result.added, failed: prev.failed + r.result.failed } : r.result);
         } else {
           setError(`№${g.number}: ${r.error ?? "ошибка"}`);
-          const prev = out.get(g.number);
-          out.set(g.number, { number: g.number, productId: prev?.productId ?? null, productName: prev?.productName ?? "", created: prev?.created ?? false, added: prev?.added ?? 0, failed: (prev?.failed ?? 0) + part.length });
+          const prev = out.get(g.key);
+          out.set(g.key, { number: g.number, productId: prev?.productId ?? null, productName: prev?.productName ?? "", created: prev?.created ?? false, added: prev?.added ?? 0, failed: (prev?.failed ?? 0) + part.length });
         }
         done += part.length;
         setProgress({ done, total });
@@ -103,19 +108,17 @@ export function PhotoImport({ categories, link: link0, create: create0, category
           <input type="checkbox" checked={create} onChange={(e) => setCreate(e.target.checked)} />
           <span>Нет товара с таким номером — создать его черновиком</span>
         </label>
-        {create && (
-          <label className="field">
-            Категория для новых товаров (по умолчанию)
-            <select className="select" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-              <option value="">Без категории</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
+        <label className="field">
+          Категория по умолчанию — для папок, которые не совпали с категорией
+          <select className="select" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+            <option value="">Без категории</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
         <div className="row">
           <button type="button" className="btn btn--line btn--sm" onClick={look} disabled={!!busy || !link.trim()}>
             {busy === "scan" ? "Смотрю папку…" : "Посмотреть, что в папке"}
@@ -132,7 +135,7 @@ export function PhotoImport({ categories, link: link0, create: create0, category
           {scan.groups.length ? (
             <>
               <div className="row small" style={{ gap: 12 }}>
-                <button type="button" className="btn btn--line btn--sm" onClick={() => toggle(scan.groups.filter(can).map((g) => g.number), true)}>
+                <button type="button" className="btn btn--line btn--sm" onClick={() => toggle(scan.groups.filter(can).map((g) => g.key), true)}>
                   Выбрать всё
                 </button>
                 <button type="button" className="btn btn--line btn--sm" onClick={() => setPicked(new Set())}>
@@ -142,7 +145,7 @@ export function PhotoImport({ categories, link: link0, create: create0, category
               </div>
               {folders.map((f) => {
                 const list = scan.groups.filter((g) => g.folder === f);
-                const avail = list.filter(can).map((g) => g.number);
+                const avail = list.filter(can).map((g) => g.key);
                 const on = avail.filter((k) => picked.has(k)).length;
                 return (
                   <div key={f || "/"} className="stack" style={{ gap: 8 }}>
@@ -164,22 +167,22 @@ export function PhotoImport({ categories, link: link0, create: create0, category
                           · товаров {list.length}, выбрано {on}
                         </span>
                       </label>
-                      {create && list.some((g) => !g.product) && (
-                        <select
-                          className="select"
-                          style={{ width: "auto" }}
-                          value={folderCat[f] ?? categoryId}
-                          onChange={(e) => setFolderCat((x) => ({ ...x, [f]: e.target.value }))}
-                          aria-label={`Категория новых товаров: ${f || "общая папка"}`}
-                        >
-                          <option value="">Новые — без категории</option>
-                          {categories.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              Новые — в «{c.name}»
-                            </option>
-                          ))}
-                        </select>
-                      )}
+                      <select
+                        className="select"
+                        style={{ width: "auto" }}
+                        value={list[0]?.categoryId ?? ""}
+                        disabled={matching === f || busy === "load"}
+                        onChange={(e) => setFolderCategory(f, e.target.value)}
+                        aria-label={`Категория папки: ${f || "общая папка"}`}
+                      >
+                        <option value="">Категория: без категории</option>
+                        {categories.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            Категория: {c.name}
+                          </option>
+                        ))}
+                      </select>
+                      {matching === f && <span className="muted small">ищу товары…</span>}
                     </div>
                     <div className="table-wrap">
                       <table className="table">
@@ -193,13 +196,13 @@ export function PhotoImport({ categories, link: link0, create: create0, category
                         </thead>
                         <tbody>
                           {list.map((g) => (
-                            <tr key={g.number}>
+                            <tr key={g.key}>
                               <td>
                                 <input
                                   type="checkbox"
-                                  checked={can(g) && picked.has(g.number)}
+                                  checked={can(g) && picked.has(g.key)}
                                   disabled={!can(g)}
-                                  onChange={(e) => toggle([g.number], e.target.checked)}
+                                  onChange={(e) => toggle([g.key], e.target.checked)}
                                   aria-label={`Выгрузить №${g.number}`}
                                 />
                               </td>
@@ -263,8 +266,8 @@ export function PhotoImport({ categories, link: link0, create: create0, category
             {results.some((r) => r.failed) ? `, не скачалось — ${results.reduce((a, r) => a + r.failed, 0)}` : ""}
           </div>
           <ul className="stack" style={{ gap: 4, margin: 0, paddingLeft: 18 }}>
-            {results.map((r) => (
-              <li key={r.number}>
+            {results.map((r, k) => (
+              <li key={k}>
                 №{r.number} —{" "}
                 {r.productId ? <Link href={`/admin/catalog/product/${r.productId}`}>{r.productName}</Link> : "без товара"}
                 {r.created ? " (новый черновик: впишите цену и опубликуйте)" : ""}: +{r.added} фото

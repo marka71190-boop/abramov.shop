@@ -501,7 +501,7 @@ export async function saveProduct(_: ActionState, form: FormData): Promise<Actio
     const text = e instanceof Error ? e.message + String((e as { cause?: unknown }).cause) : "";
     if (/unique|duplicate/i.test(text)) {
       if (/sku/i.test(text)) return { error: "Такой артикул уже есть у другого товара или варианта" };
-      if (/number/i.test(text)) return { error: "Такой номер уже есть у другого товара" };
+      if (/number/i.test(text)) return { error: "Такой номер уже есть у другого товара в этой категории" };
       return { error: "Товар с таким адресом уже есть" };
     }
     throw e;

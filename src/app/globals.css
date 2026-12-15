@@ -8591,3 +8591,37 @@ html.is-app .bcard__install {
   margin-right: 6px;
   vertical-align: 0;
 }
+
+/* ---------- Админка: товары по категориям ---------- */
+.admin-cats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.admin-cats .vchip[aria-selected="true"] {
+  border-color: var(--c-gold);
+  color: var(--c-gold);
+}
+.admin-cats .vchip .muted {
+  margin-left: 4px;
+}
+.admin-bulk {
+  position: sticky;
+  top: 8px;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--c-panel-2);
+  border: 1px solid var(--c-gold);
+}
+.admin-bulk__sep {
+  width: 1px;
+  height: 24px;
+  background: var(--c-line-2);
+}
+tr[data-picked] td {
+  background: var(--c-gold-soft);
+}

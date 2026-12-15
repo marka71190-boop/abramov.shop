@@ -326,8 +326,9 @@ export const product = pgTable("product", {
   oldPrice: integer("old_price"),
   sku: text("sku").unique(),
   oldSku: text("old_sku"), // артикул до перехода «артикул = штрихкод»: по нему находим старые файлы и этикетки
-  // Свой номер товара (у киев — номер на кие): по нему фото с Яндекс.Диска находят свой товар («15.jpg», «15_2.jpg», папка «15»)
-  number: text("number").unique(),
+  // Свой номер товара (у киев — номер на кие): по нему фото с Яндекс.Диска находят свой товар («15.jpg», «15_2.jpg», папка «15»).
+  // Номер свой в каждой категории: кий №15 и аксессуар №15 — разные товары
+  number: text("number"),
   visibility: visibilityEnum("visibility").default("DRAFT").notNull(),
   publishAt: ts("publish_at"),
   previewToken: previewToken(),
@@ -352,7 +353,7 @@ export const product = pgTable("product", {
   sortOrder: integer("sort_order").default(0).notNull(),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
-});
+}, (t) => [uniqueIndex("product_category_number_uq").on(sql`coalesce(${t.categoryId}, '')`, t.number)]);
 
 export const productVariant = pgTable("product_variant", {
   id: id(),
@@ -474,9 +475,10 @@ export const photoImport = pgTable(
       .notNull()
       .references(() => product.id, { onDelete: "cascade" }),
     url: text("url").notNull(), // /media/<id>
+    batch: text("batch"), // одна загрузка (нажатие «Загрузить») — её можно отменить целиком
     createdAt: createdAt(),
   },
-  (t) => [index("photo_import_product_idx").on(t.productId)],
+  (t) => [index("photo_import_product_idx").on(t.productId), index("photo_import_batch_idx").on(t.batch)],
 );
 
 // ============================================================

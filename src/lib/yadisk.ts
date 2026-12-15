@@ -5,7 +5,7 @@
  * Каждое фото берём один раз: повторная загрузка той же папки добавит только новые снимки.
  */
 import "server-only";
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, schema as s } from "@/db";
 import { isGroup } from "@/lib/attributes-pro";
 import { slugify } from "@/lib/slug";
@@ -60,10 +60,12 @@ export interface DiskFile {
   md5: string;
 }
 export interface PhotoGroup {
+  key: string; // папка + номер: одинаковые номера в разных папках — разные товары
   number: string;
   name: string; // название из имени файла/папки — для нового товара
   files: DiskFile[];
   folder: string; // в какой папке на Диске лежит: «Мел», «Кии / Longoni»; пусто — прямо в общей папке
+  categoryId: string; // в какой категории искать номер (и создавать новый товар); «» — без категории
   product: { id: string; name: string } | null;
   fresh: number; // сколько фото ещё не загружали
 }
@@ -76,22 +78,41 @@ export interface DiskScan {
 
 const src = (f: { md5: string; path: string }, link: string) => (f.md5 ? `yadisk:${f.md5}` : `yadisk:${link}:${f.path}`);
 
-/** Найти товары по номерам: поле «Номер» важнее артикула. Сравниваем без регистра и нулей впереди («015» = «15») */
-async function productsByNumber(numbers: string[]) {
+/**
+ * Найти товары по номерам в одной категории: номер свой в каждой категории (кий №15 ≠ аксессуар №15).
+ * Артикул (CUE-0015) один на весь магазин — по нему ищем везде. Номер важнее артикула.
+ * Сравниваем без регистра и нулей впереди («015» = «15»).
+ */
+export async function productsByNumber(numbers: string[], categoryId: string | null) {
   const out = new Map<string, { id: string; name: string }>();
   if (!numbers.length) return out;
   const norm = [...new Set(numbers.map(normNumber))];
-  const list = await db
-    .select({ id: s.product.id, name: s.product.name, number: s.product.number, sku: s.product.sku })
-    .from(s.product)
-    .where(sql`${s.product.number} is not null or ${s.product.sku} is not null`);
-  for (const p of list) if (p.sku && norm.includes(normNumber(p.sku))) out.set(normNumber(p.sku), { id: p.id, name: p.name });
-  for (const p of list) if (p.number && norm.includes(normNumber(p.number))) out.set(normNumber(p.number), { id: p.id, name: p.name });
+  const [byNumber, bySku] = await Promise.all([
+    db
+      .select({ id: s.product.id, name: s.product.name, number: s.product.number })
+      .from(s.product)
+      .where(and(sql`${s.product.number} is not null`, categoryId ? eq(s.product.categoryId, categoryId) : isNull(s.product.categoryId))),
+    db.select({ id: s.product.id, name: s.product.name, sku: s.product.sku }).from(s.product).where(sql`${s.product.sku} is not null`),
+  ]);
+  for (const p of bySku) if (p.sku && norm.includes(normNumber(p.sku))) out.set(normNumber(p.sku), { id: p.id, name: p.name });
+  for (const p of byNumber) if (p.number && norm.includes(normNumber(p.number))) out.set(normNumber(p.number), { id: p.id, name: p.name });
   return out;
 }
 
+/** Папка «Мел» → категория «Мел»; «Кии / Longoni» → «Кии». Не нашли — категория по умолчанию */
+function guessCategory(folder: string, cats: { id: string; name: string }[], fallback: string) {
+  if (!folder) return fallback;
+  for (const part of folder.toLowerCase().split(" / ").reverse()) {
+    const c =
+      cats.find((x) => x.name.toLowerCase() === part) ??
+      cats.find((x) => part.length >= 3 && (part.startsWith(x.name.toLowerCase()) || x.name.toLowerCase().startsWith(part)));
+    if (c) return c.id;
+  }
+  return fallback;
+}
+
 /** Прочитать папку по ссылке: какие фото к каким номерам и товарам */
-export async function scanDisk(raw: string): Promise<DiskScan> {
+export async function scanDisk(raw: string, defaultCategory = ""): Promise<DiskScan> {
   const link = cleanDiskLink(raw);
   if (!link) throw new Error("Нужна публичная ссылка на папку Яндекс.Диска: https://disk.yandex.ru/d/…");
   const root = await listDir(link, "/");
@@ -101,8 +122,8 @@ export async function scanDisk(raw: string): Promise<DiskScan> {
   const add = (num: string, name: string, it: DiskItem, folder: string) => {
     if (total >= MAX_PHOTOS || (it.size ?? 0) > MAX_FILE) return;
     total++;
-    const k = normNumber(num);
-    const g = groups.get(k) ?? { number: num, name: "", files: [], folder, product: null, fresh: 0 };
+    const k = `${folder}|${normNumber(num)}`;
+    const g = groups.get(k) ?? { key: k, number: num, name: "", files: [], folder, categoryId: "", product: null, fresh: 0 };
     if (!g.name && name) g.name = name;
     g.files.push({ path: it.path, name: it.name, md5: it.md5 ?? "" });
     groups.set(k, g);
@@ -136,8 +157,17 @@ export async function scanDisk(raw: string): Promise<DiskScan> {
   } else await walk(root._embedded?.items ?? [], 0, "");
 
   const list = [...groups.values()];
-  const [found, done] = await Promise.all([
-    productsByNumber(list.map((g) => g.number)),
+  const cats = await db.select({ id: s.category.id, name: s.category.name }).from(s.category);
+  const fallback = cats.some((c) => c.id === defaultCategory) ? defaultCategory : "";
+  for (const g of list) g.categoryId = guessCategory(g.folder, cats, fallback);
+  const found = new Map<string, { id: string; name: string }>();
+  for (const cat of new Set(list.map((g) => g.categoryId)))
+    for (const [k, v] of await productsByNumber(
+      list.filter((g) => g.categoryId === cat).map((g) => g.number),
+      cat || null,
+    ))
+      found.set(`${cat}|${k}`, v);
+  const [done] = await Promise.all([
     (async () => {
       const keys = list.flatMap((g) => g.files.map((f) => src(f, link)));
       const got = new Set<string>();
@@ -149,7 +179,7 @@ export async function scanDisk(raw: string): Promise<DiskScan> {
     })(),
   ]);
   for (const g of list) {
-    g.product = found.get(normNumber(g.number)) ?? null;
+    g.product = found.get(`${g.categoryId}|${normNumber(g.number)}`) ?? null;
     g.fresh = g.files.filter((f) => !done.has(src(f, link))).length;
   }
   list.sort((a, b) => a.folder.localeCompare(b.folder, "ru") || a.number.localeCompare(b.number, "ru", { numeric: true }));
@@ -218,11 +248,19 @@ export interface GroupResult {
  * Загрузить фото одного номера: найти товар (или создать черновик) и добавить к нему новые фото в конец.
  * Пути файлов пришли из браузера — каждое фото заново проверяем у Яндекса по этой же публичной ссылке.
  */
-export async function importGroup(raw: string, number: string, nameHint: string, paths: string[], opts: { create: boolean; categoryId: string | null }, userId: string): Promise<GroupResult> {
+export async function importGroup(
+  raw: string,
+  number: string,
+  nameHint: string,
+  paths: string[],
+  opts: { create: boolean; categoryId: string | null; batch: string },
+  userId: string,
+): Promise<GroupResult> {
   const link = cleanDiskLink(raw);
   if (!link) throw new Error("Неверная ссылка на Яндекс.Диск");
   const res: GroupResult = { number, productId: null, productName: "", created: false, added: 0, failed: 0 };
-  let product = (await productsByNumber([number])).get(normNumber(number)) ?? null;
+  // Номер ищем только в категории этой папки — фото аксессуара не уйдёт к кию с тем же номером
+  let product = (await productsByNumber([number], opts.categoryId)).get(normNumber(number)) ?? null;
   if (!product) {
     if (!opts.create) return res;
     try {
@@ -230,7 +268,7 @@ export async function importGroup(raw: string, number: string, nameHint: string,
       res.created = true;
     } catch {
       // Номер успели занять параллельно — берём тот товар
-      product = (await productsByNumber([number])).get(normNumber(number)) ?? null;
+      product = (await productsByNumber([number], opts.categoryId)).get(normNumber(number)) ?? null;
       if (!product) throw new Error(`Не получилось создать товар №${number}`);
     }
   }
@@ -251,11 +289,101 @@ export async function importGroup(raw: string, number: string, nameHint: string,
       if (await db.query.photoImport.findFirst({ where: eq(s.photoImport.source, source), columns: { source: true } })) continue;
       const url = await saveImageBuffer(got.buf, userId);
       await db.insert(s.productImage).values({ productId: product.id, url, alt: product.name, sortOrder: order++ });
-      await db.insert(s.photoImport).values({ source, productId: product.id, url }).onConflictDoNothing();
+      await db.insert(s.photoImport).values({ source, productId: product.id, url, batch: opts.batch }).onConflictDoNothing();
       res.added++;
     } catch {
       res.failed++;
     }
   }
   return res;
+}
+
+// ---------- История загрузок и отмена ----------
+
+/** Ключ загрузки: новая — по номеру загрузки, старые (до истории) — по дню */
+const batchKey = sql<string>`coalesce(${s.photoImport.batch}, 'day:' || to_char(${s.photoImport.createdAt} at time zone 'Europe/Moscow', 'YYYY-MM-DD'))`;
+
+export interface ImportBatch {
+  key: string;
+  at: Date;
+  photos: number;
+  products: { id: string; name: string; category: string | null; number: string | null; photos: number; thumbs: string[]; draft: boolean }[];
+}
+
+/** Последние загрузки: когда, сколько фото, к каким товарам */
+export async function importHistory(limit = 15): Promise<ImportBatch[]> {
+  const heads = await db
+    .select({ key: batchKey, at: sql<Date>`max(${s.photoImport.createdAt})`, photos: sql<number>`count(*)::int` })
+    .from(s.photoImport)
+    .groupBy(batchKey)
+    .orderBy(desc(sql`max(${s.photoImport.createdAt})`))
+    .limit(limit);
+  if (!heads.length) return [];
+  const rows = await db
+    .select({
+      key: batchKey,
+      url: s.photoImport.url,
+      productId: s.product.id,
+      name: s.product.name,
+      number: s.product.number,
+      visibility: s.product.visibility,
+      category: sql<string | null>`(select ${s.category.name} from ${s.category} where ${s.category.id} = ${s.product.categoryId})`,
+    })
+    .from(s.photoImport)
+    .innerJoin(s.product, eq(s.product.id, s.photoImport.productId))
+    .where(inArray(batchKey, heads.map((h) => h.key)))
+    .orderBy(s.photoImport.createdAt);
+  return heads.map((h) => {
+    const mine = rows.filter((r) => r.key === h.key);
+    const byProduct = new Map<string, ImportBatch["products"][number]>();
+    for (const r of mine) {
+      const p = byProduct.get(r.productId) ?? { id: r.productId, name: r.name, category: r.category, number: r.number, photos: 0, thumbs: [], draft: r.visibility === "DRAFT" };
+      p.photos++;
+      if (p.thumbs.length < 4) p.thumbs.push(r.url);
+      byProduct.set(r.productId, p);
+    }
+    return { key: h.key, at: new Date(h.at), photos: h.photos, products: [...byProduct.values()] };
+  });
+}
+
+/**
+ * Отменить загрузку (целиком или у одного товара): убрать её фото из карточек и из базы.
+ * Пустой черновик, который создала эта загрузка (цена 0, других фото нет), тоже удаляем — он был нужен только под эти фото.
+ * После отмены те же фото с Диска можно загрузить заново — уже к правильным товарам.
+ */
+export async function undoImport(key: string, productId?: string) {
+  const rows = await db
+    .select({ source: s.photoImport.source, url: s.photoImport.url, productId: s.photoImport.productId })
+    .from(s.photoImport)
+    .where(and(eq(batchKey, key), productId ? eq(s.photoImport.productId, productId) : undefined));
+  if (!rows.length) return { photos: 0, removedProducts: 0 };
+  const urls = rows.map((r) => r.url);
+  const ids = [...new Set(rows.map((r) => r.productId))];
+  let removedProducts = 0;
+  await db.transaction(async (tx) => {
+    await tx.delete(s.productImage).where(and(inArray(s.productImage.url, urls), inArray(s.productImage.productId, ids)));
+    await tx.delete(s.photoImport).where(inArray(s.photoImport.source, rows.map((r) => r.source)));
+    for (const id of ids) {
+      const p = await tx.query.product.findFirst({ where: eq(s.product.id, id), columns: { visibility: true, price: true, number: true } });
+      if (!p || p.visibility !== "DRAFT" || p.price !== 0 || !p.number) continue;
+      const [{ n }] = await tx.select({ n: sql<number>`count(*)::int` }).from(s.productImage).where(eq(s.productImage.productId, id));
+      const [{ m }] = await tx.select({ m: sql<number>`count(*)::int` }).from(s.photoImport).where(eq(s.photoImport.productId, id));
+      if (n === 0 && m === 0) {
+        // Если на товар что-то уже ссылается (продажа, движение по складу) — оставляем, просто без фото
+        try {
+          await tx.transaction(async (sp) => {
+            await sp.delete(s.product).where(eq(s.product.id, id));
+          });
+          removedProducts++;
+        } catch {}
+      }
+    }
+    // Сами файлы фото больше нигде не нужны
+    const ok = urls.map((u) => u.match(/^\/media\/([\w-]+)$/)?.[1]).filter((x): x is string => !!x);
+    const still = ok.length ? await tx.select({ url: s.productImage.url }).from(s.productImage).where(inArray(s.productImage.url, urls)) : [];
+    const keep = new Set(still.map((r) => r.url));
+    const drop = ok.filter((id) => !keep.has(`/media/${id}`));
+    if (drop.length) await tx.delete(s.media).where(inArray(s.media.id, drop));
+  });
+  return { photos: rows.length, removedProducts, productIds: ids };
 }

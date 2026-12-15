@@ -1,5 +1,5 @@
 "use server";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -114,8 +114,8 @@ export async function quickCue(_: QuickState, form: FormData): Promise<QuickStat
     : /3\/4/.test(d.construction) ? { lengthCm: 115, widthCm: 12, heightCm: 12 } : /1\/2/.test(d.construction) ? { lengthCm: 85, widthCm: 12, heightCm: 12 } : { lengthCm: 150, widthCm: 10, heightCm: 10 };
   const name = d.name.replace(/\s+/g, " ");
   const number = d.number?.trim() || null;
-  if (number && (await db.query.product.findFirst({ where: eq(s.product.number, number), columns: { id: true } })))
-    return { error: `Номер ${number} уже есть у другого товара` };
+  if (number && (await db.query.product.findFirst({ where: and(eq(s.product.number, number), eq(s.product.categoryId, d.categoryId)), columns: { id: true } })))
+    return { error: `Номер ${number} уже есть у другого товара в этой категории` };
   const slug = await freeSlug(name);
   const { nextSku } = await import("@/lib/sku");
   const sku = await nextSku(d.categoryId);

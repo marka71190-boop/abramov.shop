@@ -533,6 +533,13 @@
       "when": 1797249749769,
       "tag": "0075_product_number_photo_import",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1797334804710,
+      "tag": "0076_number_per_category",
+      "breakpoints": true
     }
   ]
 }
