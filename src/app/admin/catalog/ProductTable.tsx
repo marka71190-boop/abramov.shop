@@ -6,7 +6,7 @@ import { useMemo, useState, useTransition } from "react";
 import { rub } from "@/lib/format";
 import { VisibilitySelect } from "../VisibilitySelect";
 import { duplicateProduct } from "./cue-actions";
-import { moveProducts, setProductsVisibility } from "./list-actions";
+import { moveProducts, setExclusive, setProductsVisibility } from "./list-actions";
 
 export interface AdminProductRow {
   id: string;
@@ -19,6 +19,7 @@ export interface AdminProductRow {
   visibility: "DRAFT" | "HIDDEN" | "PUBLISHED";
   previewToken: string;
   categoryId: string | null;
+  isExclusive: boolean;
   image: string | null;
   stock: number;
 }
@@ -85,6 +86,18 @@ export function ProductTable({ products, categories }: { products: AdminProductR
     start(async () => {
       const r = await setProductsVisibility([...picked], v).catch(() => ({ error: "Нет связи с сайтом" }));
       setMsg(r);
+      router.refresh();
+    });
+
+  // «Эксклюзив» — кнопкой в строке, сразу на экране
+  const [exOn, setExOn] = useState<Record<string, boolean>>({});
+  const exOf = (p: AdminProductRow) => (p.id in exOn ? exOn[p.id] : p.isExclusive);
+  const exclusive = (p: AdminProductRow) =>
+    start(async () => {
+      const on = !exOf(p);
+      const r = await setExclusive(p.id, on).catch(() => ({ error: "Нет связи с сайтом" }) as { ok?: string; error?: string });
+      setMsg(r);
+      if (!r.error) setExOn((x) => ({ ...x, [p.id]: on }));
       router.refresh();
     });
 
@@ -198,6 +211,16 @@ export function ProductTable({ products, categories }: { products: AdminProductR
                 </td>
                 <td>
                   <div className="row small" style={{ gap: 12, flexWrap: "nowrap" }}>
+                    <button
+                      type="button"
+                      className={`vchip admin-ex${exOf(p) ? " admin-ex--on" : ""}`}
+                      aria-pressed={exOf(p)}
+                      disabled={pending}
+                      onClick={() => exclusive(p)}
+                      title="Золотое оформление карточки и значок «Эксклюзив» в каталоге"
+                    >
+                      ◆ Эксклюзив
+                    </button>
                     <a href={`/product/${p.slug}?preview=${p.previewToken}`} target="_blank" rel="noreferrer">
                       Предпросмотр
                     </a>

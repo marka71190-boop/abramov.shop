@@ -30,6 +30,7 @@ export default async function CatalogAdmin() {
         visibility: s.product.visibility,
         previewToken: s.product.previewToken,
         categoryId: s.product.categoryId,
+        isExclusive: s.product.isExclusive,
         image: sql<string | null>`(select i.url from product_image i where i.product_id = "product"."id" order by i.sort_order limit 1)`,
         stock: sql<number>`(select coalesce(sum(${s.productVariant.stock}), 0)::int from ${s.productVariant} where ${s.productVariant.productId} = ${s.product.id} and ${s.productVariant.isActive})`,
       })

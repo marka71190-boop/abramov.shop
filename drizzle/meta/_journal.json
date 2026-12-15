@@ -540,6 +540,13 @@
       "when": 1797334804710,
       "tag": "0076_number_per_category",
       "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1797341511421,
+      "tag": "0077_product_exclusive",
+      "breakpoints": true
     }
   ]
 }

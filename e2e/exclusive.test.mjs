@@ -1,7 +1,7 @@
 /** Эксклюзивный кий (штучный, ручной работы): своё оформление страницы и карточки в каталоге */
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { B, browser, closeDb, page, q } from "./helpers.mjs";
+import { B, browser, closeDb, loginOwner, page, q } from "./helpers.mjs";
 import { E2E } from "./data.mjs";
 
 let b;
@@ -23,6 +23,20 @@ test("эксклюзивный кий: надпись «Эксклюзив · �
   await q("insert into product_image (id, product_id, url, alt, sort_order) values (gen_random_uuid()::text, $1, '/images/kamui-1.jpg', '', 0), (gen_random_uuid()::text, $1, '/images/kamui-2.jpg', '', 1)", [prod.id]);
   for (const [key, value] of [["weight", "690"], ["brand", "Abramov"], ["length", "160"]])
     await q("insert into product_attribute (product_id, attribute_id, value) select $1, id, $3 from attribute where key = $2 on conflict do nothing", [prod.id, key, value]);
+
+  // Сам по себе штучный кий — не «Эксклюзив»: отмечаем кнопкой в админке
+  {
+    const p = await page(b, { viewport: { width: 1300, height: 900 } });
+    await p.goto(`${B}/product/kiy-ex-e2e`);
+    assert.equal(await p.locator(".ex-kicker").count(), 0, "без отметки — обычная карточка");
+    await loginOwner(p);
+    await p.goto(`${B}/admin/catalog`);
+    const row = p.locator("table[data-products] tbody tr", { hasText: "Кий от мастерской «Abramov»" });
+    await row.locator("button:has-text('Эксклюзив')").click();
+    await p.waitForSelector("text=теперь «Эксклюзив»");
+    assert.equal(await row.locator("button:has-text('Эксклюзив')").getAttribute("aria-pressed"), "true");
+    assert.equal((await q("select is_exclusive from product where id = $1", [prod.id]))[0].is_exclusive, true);
+  }
 
   for (const [name, vp] of [["desk", { width: 1300, height: 900 }], ["mob", { width: 390, height: 844 }]]) {
     const p = await page(b, { viewport: vp });

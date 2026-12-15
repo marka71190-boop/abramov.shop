@@ -56,3 +56,19 @@ export async function setProductsVisibility(ids: string[], visibility: string): 
   revalidatePath("/", "layout");
   return { ok: `Готово: ${list.data.length}` };
 }
+
+/** Отметить товар «Эксклюзив» (или снять отметку): золотое оформление карточки и значок в каталоге */
+export async function setExclusive(id: string, on: boolean): Promise<{ ok?: string; error?: string }> {
+  const me = await requireAdmin();
+  const ok = Ids.safeParse([id]);
+  if (!ok.success) return { error: "Нет такого товара" };
+  const [p] = await db
+    .update(s.product)
+    .set({ isExclusive: !!on, updatedAt: new Date() })
+    .where(eq(s.product.id, id))
+    .returning({ name: s.product.name });
+  if (!p) return { error: "Нет такого товара" };
+  await audit(me.id, "product.exclusive", "product", id, { on: !!on });
+  revalidatePath("/", "layout");
+  return { ok: on ? `«${p.name}» — теперь «Эксклюзив»` : `С «${p.name}» снята отметка «Эксклюзив»` };
+}

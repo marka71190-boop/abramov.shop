@@ -334,6 +334,7 @@ export const product = pgTable("product", {
   previewToken: previewToken(),
   isLimited: boolean("is_limited").default(false).notNull(),
   limitedTotal: integer("limited_total"),
+  isExclusive: boolean("is_exclusive").default(false).notNull(), // «Эксклюзив»: особое оформление карточки — ставит админ кнопкой
   isUnique: boolean("is_unique").default(false).notNull(), // штучный экземпляр (кий ручной работы): продан — показываем «Продан» и похожие
   // Габариты для расчёта доставки СДЭК
   weightGrams: integer("weight_grams").default(300).notNull(),

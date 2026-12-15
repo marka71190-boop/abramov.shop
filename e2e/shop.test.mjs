@@ -190,7 +190,18 @@ test("подбор кия: в меню и в каталоге; в подборе
   await p.click(".quiz-banner");
   await p.waitForURL("**/podbor-kiya");
   // Страницу подбора — с нуля: после перехода в коде страницы остаётся список каталога
+  // Аксессуары «для кия» — не кии: в подбор не попадают
+  const [cue] = await q("select category_id from product where name = 'Кий тестовый E2E'");
+  for (const [name, slug] of [["Держатель для кия резиновый", "derzh-e2e"], ["Воск для обработки кия", "vosk-e2e"]]) {
+    const [a] = await q(
+      "insert into product (id, name, slug, category_id, price, visibility, preview_token) values (gen_random_uuid()::text, $1, $2, $3, 50000, 'PUBLISHED', gen_random_uuid()::text) returning id",
+      [name, slug, cue.category_id],
+    );
+    await q("insert into product_variant (id, product_id, name, stock) values (gen_random_uuid()::text, $1, 'Основной', 5)", [a.id]);
+  }
   const html = await (await fetch(`${B}/podbor-kiya`)).text();
+  assert.doesNotMatch(html, /Держатель для кия|Воск для обработки кия/, "аксессуары для кия — не в подборе кия");
+  await q("delete from product where slug in ('derzh-e2e', 'vosk-e2e')");
   assert.match(html, /Кий тестовый E2E/);
   assert.doesNotMatch(html, /Мел тестовый E2E/);
   assert.deepEqual(p.errors, []);

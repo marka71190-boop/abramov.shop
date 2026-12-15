@@ -96,8 +96,8 @@ export default async function ProductPage({ params, searchParams }: Props) {
   const isCue = isGroup("cues", p.category);
   const sold = p.isUnique && stock <= 0;
   const [passport, similar] = await Promise.all([isCue ? cuePassport(p.id) : Promise.resolve([]), sold ? similarCues(p.id, p.categoryId) : Promise.resolve([])]);
-  // Эксклюзивный кий (штучный, ручной работы): своё оформление — надпись над названием, печать, преимущества
-  const exclusive = isCue && p.isUnique;
+  // «Эксклюзив» отмечают в админке кнопкой: своё оформление — надпись над названием, печать, преимущества
+  const exclusive = p.isExclusive;
   const master = passport.find((x) => x.label.startsWith("Мастер"))?.value ?? null;
   const yes = (name: string) => /^да$/i.test(specs.find((x) => x.name === name)?.value ?? "");
   const perks = exclusive
@@ -179,7 +179,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
                   <Stars value={rating.avg} /> {rating.avg.toFixed(1)} · {rating.count} {plural(rating.count, "отзыв", "отзыва", "отзывов")}
                 </a>
               )}
-              {exclusive && stock > 0 ? (
+              {exclusive && p.isUnique && stock > 0 ? (
                 <div className="ex-seal">
                   <span className="ex-seal__mark" aria-hidden="true">
                     ◆

@@ -419,6 +419,7 @@ export async function saveProduct(_: ActionState, form: FormData): Promise<Actio
     isLimited,
     limitedTotal,
     isUnique: form.get("isUnique") === "on",
+    isExclusive: form.get("isExclusive") === "on",
     weightGrams: d.weightGrams,
     lengthCm: d.lengthCm,
     widthCm: d.widthCm,

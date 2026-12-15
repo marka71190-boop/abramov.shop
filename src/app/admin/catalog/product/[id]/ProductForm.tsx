@@ -43,6 +43,7 @@ export interface ProductData {
   publishAt: Date | null;
   isLimited: boolean;
   isUnique: boolean;
+  isExclusive: boolean;
   limitedTotal: number | null;
   weightGrams: number;
   lengthCm: number;
@@ -410,6 +411,10 @@ export function ProductForm({
             По ссылке в строке, после «|» — подпись. Подходят VK Видео, Rutube и YouTube (YouTube в России открывается не у всех — лучше VK или
             Rutube). Видео появится в карточке под описанием; плеер загружается только когда покупатель нажмёт «смотреть».
           </span>
+        </label>
+        <label className="check">
+          <input type="checkbox" name="isExclusive" defaultChecked={product?.isExclusive ?? false} />
+          <span>Эксклюзив — золотое оформление карточки и значок «Эксклюзив» в каталоге</span>
         </label>
         <label className="check">
           <input type="checkbox" name="isUnique" defaultChecked={product?.isUnique ?? false} />

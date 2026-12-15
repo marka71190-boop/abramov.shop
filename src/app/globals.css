@@ -8625,3 +8625,17 @@ html.is-app .bcard__install {
 tr[data-picked] td {
   background: var(--c-gold-soft);
 }
+
+/* Кнопка «Эксклюзив» в списке товаров админки */
+.admin-ex {
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.admin-ex--on {
+  background: linear-gradient(135deg, #e9c46a, #b8862b);
+  border-color: #b8862b;
+  color: #1a1408;
+  font-weight: 600;
+}

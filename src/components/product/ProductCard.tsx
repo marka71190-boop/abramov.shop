@@ -29,6 +29,7 @@ interface CardProduct {
   variants?: CardVariant[];
   /** Штучный экземпляр: «Единственный экземпляр» или «Продан» */
   isUnique?: boolean;
+  isExclusive?: boolean;
 }
 
 const MAX_CHIPS = 5;
@@ -50,8 +51,8 @@ export function ProductCard({ p, rating, favorite, eager }: { p: CardProduct; ra
     const el = slides.current;
     if (el) el.scrollBy({ left: d * el.clientWidth, behavior: "smooth" });
   };
-  // Штучный экземпляр в наличии — золотая рамка и значок «Эксклюзив»
-  const exclusive = !!p.isUnique && p.stock > 0;
+  // Отмечен в админке «Эксклюзив» — золотая рамка и значок
+  const exclusive = !!p.isExclusive;
   const href = (v?: CardVariant) => `/product/${p.slug}${v ? `?v=${v.id}` : ""}`;
   const inStock = variants.filter((v) => v.stock > 0).length;
   // «Биток … бордовый» → «Бордовый»: в карточке место только для различия
