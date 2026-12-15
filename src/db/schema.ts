@@ -2011,3 +2011,31 @@ export const coachApplication = pgTable(
   },
   (t) => [index("coach_application_status_idx").on(t.status), index("coach_application_user_idx").on(t.userId)],
 );
+
+/**
+ * Витрина в клубе: кии, которые стоят на витрине, — своя страница на сайте и QR-код на неё.
+ * Товары не копируются: витрина только ссылается на карточки каталога.
+ */
+export const vitrina = pgTable("vitrina", {
+  id: id(),
+  slug: text("slug").notNull().unique(), // адрес страницы: /vitrina/<slug>
+  title: text("title").notNull(),
+  address: text("address").default("").notNull(),
+  note: text("note").default("").notNull(), // подпись для гостя: «Попросите администратора достать кий»
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const vitrinaItem = pgTable(
+  "vitrina_item",
+  {
+    vitrinaId: text("vitrina_id")
+      .notNull()
+      .references(() => vitrina.id, { onDelete: "cascade" }),
+    productId: text("product_id")
+      .notNull()
+      .references(() => product.id, { onDelete: "cascade" }),
+    sortOrder: integer("sort_order").default(0).notNull(),
+    addedAt: timestamp("added_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.vitrinaId, t.productId] })],
+);

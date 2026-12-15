@@ -64,6 +64,9 @@ export default async function CatalogAdmin() {
           <Link className="btn btn--line btn--sm" href="/admin/catalog/bundles">
             Комплекты
           </Link>
+          <Link className="btn btn--line btn--sm" href="/admin/catalog/vitrina">
+            Витрина в клубе (QR)
+          </Link>
           <Link className="btn btn--line btn--sm" href="/admin/catalog/photos">
             Фото с Яндекс.Диска
           </Link>

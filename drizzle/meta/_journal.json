@@ -547,6 +547,13 @@
       "when": 1797341511421,
       "tag": "0077_product_exclusive",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1797372283924,
+      "tag": "0078_vitrina",
+      "breakpoints": true
     }
   ]
 }
