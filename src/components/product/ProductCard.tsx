@@ -50,6 +50,8 @@ export function ProductCard({ p, rating, favorite, eager }: { p: CardProduct; ra
     const el = slides.current;
     if (el) el.scrollBy({ left: d * el.clientWidth, behavior: "smooth" });
   };
+  // Штучный экземпляр в наличии — золотая рамка и значок «Эксклюзив»
+  const exclusive = !!p.isUnique && p.stock > 0;
   const href = (v?: CardVariant) => `/product/${p.slug}${v ? `?v=${v.id}` : ""}`;
   const inStock = variants.filter((v) => v.stock > 0).length;
   // «Биток … бордовый» → «Бордовый»: в карточке место только для различия
@@ -59,7 +61,8 @@ export function ProductCard({ p, rating, favorite, eager }: { p: CardProduct; ra
 
   return (
     <div className="pcard-wrap">
-      <div className="pcard">
+      <div className={`pcard${exclusive ? " pcard--exclusive" : ""}`}>
+        {exclusive && <span className="pcard__ex">Эксклюзив</span>}
         {!hover?.image && photos.length > 1 ? (
           <div className="pcard__media">
             <Link

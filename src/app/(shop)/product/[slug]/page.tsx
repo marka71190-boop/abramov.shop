@@ -96,6 +96,18 @@ export default async function ProductPage({ params, searchParams }: Props) {
   const isCue = isGroup("cues", p.category);
   const sold = p.isUnique && stock <= 0;
   const [passport, similar] = await Promise.all([isCue ? cuePassport(p.id) : Promise.resolve([]), sold ? similarCues(p.id, p.categoryId) : Promise.resolve([])]);
+  // Эксклюзивный кий (штучный, ручной работы): своё оформление — надпись над названием, печать, преимущества
+  const exclusive = isCue && p.isUnique;
+  const master = passport.find((x) => x.label.startsWith("Мастер"))?.value ?? null;
+  const yes = (name: string) => /^да$/i.test(specs.find((x) => x.name === name)?.value ?? "");
+  const perks = exclusive
+    ? [
+        { t: "Ручная работа", d: master ? `Собрал мастер ${master}` : "Каждую деталь мастер делает вручную" },
+        { t: "Один такой", d: "Рисунок дерева и отделка не повторяются" },
+        ...(yes("Чехол в комплекте") ? [{ t: "Чехол в комплекте", d: "Кий приедет в своём чехле" }] : []),
+        { t: "Доставка со страховкой", d: "СДЭК по всей России, кий застрахован в пути" },
+      ]
+    : [];
   const [relRatings, relFavs] = await Promise.all([
     ratingsFor([...related, ...similar].map((r) => r.id)),
     viewer ? favoriteIds(viewer.id) : Promise.resolve(new Set<string>()),
@@ -134,7 +146,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
   return (
     <>
       {!isPublic(p) && <PreviewBanner kind="Товар" visibility={p.visibility} editHref="/admin/catalog" />}
-      <section className="container section" style={{ paddingTop: "clamp(32px, 5vw, 64px)" }}>
+      <section className={`container section${exclusive ? " pp-exclusive" : ""}`} style={{ paddingTop: "clamp(32px, 5vw, 64px)" }}>
         {p.category && (
           <p className="small" style={{ margin: "0 0 20px" }}>
             <Link href={`/catalog/${p.category.slug}`}>← {p.category.name}</Link>
@@ -152,6 +164,13 @@ export default async function ProductPage({ params, searchParams }: Props) {
           badge={sold ? "Продан" : p.isLimited ? "Limited" : undefined}
           head={
             <>
+              {exclusive && (
+                <div className="ex-kicker">
+                  <span>Эксклюзив</span>
+                  <span>Ручная работа</span>
+                  {p.number && <span>№ {p.number}</span>}
+                </div>
+              )}
               <h1 className="h2" style={{ fontSize: "clamp(32px, 3.6vw, 52px)" }}>
                 <KeepBeta text={p.name} />
               </h1>
@@ -160,7 +179,19 @@ export default async function ProductPage({ params, searchParams }: Props) {
                   <Stars value={rating.avg} /> {rating.avg.toFixed(1)} · {rating.count} {plural(rating.count, "отзыв", "отзыва", "отзывов")}
                 </a>
               )}
-              {p.isUnique && stock > 0 && <div className="unique-note">◆ Единственный экземпляр — другого такого нет</div>}
+              {exclusive && stock > 0 ? (
+                <div className="ex-seal">
+                  <span className="ex-seal__mark" aria-hidden="true">
+                    ◆
+                  </span>
+                  <div>
+                    <b>Единственный экземпляр</b>
+                    <span>Другого такого кия нет — когда его купят, он исчезнет из каталога</span>
+                  </div>
+                </div>
+              ) : (
+                p.isUnique && stock > 0 && <div className="unique-note">◆ Единственный экземпляр — другого такого нет</div>
+              )}
               {passport.length > 0 && (
                 <dl className="cue-passport" aria-label="Паспорт кия">
                   {passport.map((x) => (
@@ -214,9 +245,19 @@ export default async function ProductPage({ params, searchParams }: Props) {
                   </div>
                 </div>
               ) : null}
+              {perks.length > 0 && (
+                <ul className="ex-perks">
+                  {perks.map((x) => (
+                    <li key={x.t}>
+                      <b>{x.t}</b>
+                      <span>{x.d}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
               {specs.length > 0 && (
                 <div className="pp__desc">
-                  <div className="label">Характеристики</div>
+                  <div className="label">{exclusive ? "Все характеристики" : "Характеристики"}</div>
                   <dl className="pp__specs">
                     {specs.map((x) => (
                       <div key={x.name} style={{ display: "contents" }}>
