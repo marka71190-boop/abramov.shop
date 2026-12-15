@@ -29,29 +29,44 @@ test("фото с Яндекс.Диска: по номеру в названии
   await p.getByLabel("Ссылка на папку").fill("https://disk.yandex.ru/d/e2eKii");
   await p.getByLabel("Категория для новых товаров").selectOption({ label: "Тест E2E" });
   await p.click("button:has-text('Посмотреть, что в папке')");
-  await p.waitForSelector("text=номеров — 3, фото — 5");
-  const table = await p.locator("table").innerText();
+  await p.waitForSelector("text=номеров — 4, фото — 6");
+  // Папки показаны разделами, всё с новыми фото отмечено
+  assert.ok(await p.locator("text=Папка «Мел»").count(), "папка «Мел» — отдельным разделом");
+  assert.equal(await p.getByLabel("Категория новых товаров: Мел").evaluate((el) => el.selectedOptions[0].textContent), "Новые — в «Мел»", "папка «Мел» → категория «Мел» сама");
+  const table = await p.locator("table").first().innerText();
   assert.match(table, /76\s+.*\s+новых 1/, "76.jpg — к товару с номером 076");
   assert.match(table, /77\s+будет создан: Longoni Ego\s+новых 2/, "папка «77 Longoni Ego» — новый товар");
   assert.match(table, /78\s+будет создан\s+новых 2/);
   assert.ok(await p.locator("text=/Без номера в названии, пропускаем: без номера\\.jpg/").count(), "фото без номера — пропущено");
+  // №78 сейчас не нужен — снимаем галочку
+  await p.getByLabel("Выгрузить №78").uncheck();
+  if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/yadisk-pick.png`, fullPage: true });
+  assert.ok(await p.getByLabel(/^Папка /).first().evaluate((el) => el.indeterminate), "у папки — «выбрано частично»");
 
-  await p.click("button:has-text('Загрузить 5 фото')");
-  await p.waitForSelector("text=Готово: фото добавлено — 5, новых товаров — 2", { timeout: 60_000 });
+  await p.click("button:has-text('Загрузить 4 фото (товаров: 3)')");
+  await p.waitForSelector("text=Готово: фото добавлено — 4, новых товаров — 2", { timeout: 60_000 });
   assert.equal((await q("select count(*)::int n from product_image where product_id = $1", [prod.id]))[0].n, before + 1);
-  const made = await q("select p.name, p.number, p.visibility, p.price, (select count(*)::int from product_image i where i.product_id = p.id) photos from product p where p.number in ('77','78') order by p.number");
+  const made = await q(
+    "select p.name, p.number, p.visibility, p.price, c.name cat, (select count(*)::int from product_image i where i.product_id = p.id) photos from product p left join category c on c.id = p.category_id where p.number in ('77','78','205') order by p.number",
+  );
   assert.deepEqual(
     made.map((r) => ({ ...r })),
     [
-      { name: "Longoni Ego №77", number: "77", visibility: "DRAFT", price: 0, photos: 2 },
-      { name: "Товар №78", number: "78", visibility: "DRAFT", price: 0, photos: 2 },
+      { name: "Мел Taom №205", number: "205", visibility: "DRAFT", price: 0, cat: "Мел", photos: 1 },
+      { name: "Longoni Ego №77", number: "77", visibility: "DRAFT", price: 0, cat: "Тест E2E", photos: 2 },
     ],
+    "№78 не выбран — не создан; №205 из папки «Мел» — в категории «Мел»",
   );
+
+  // Второй раз — выгружаем оставшийся №78
+  await p.click("button:has-text('Посмотреть, что в папке')");
+  await p.click("button:has-text('Загрузить 2 фото (товаров: 1)')");
+  await p.waitForSelector("text=Готово: фото добавлено — 2, новых товаров — 1", { timeout: 60_000 });
 
   // Второй раз — ничего нового
   await p.click("button:has-text('Посмотреть, что в папке')");
   await p.waitForSelector("button:has-text('Новых фото нет')");
-  assert.equal((await q("select count(*)::int n from photo_import"))[0].n, 5);
+  assert.equal((await q("select count(*)::int n from photo_import"))[0].n, 6);
 
   // Номер виден в каталоге, у копии товара номера нет (номер — один на товар)
   await p.goto(`${B}/admin/catalog`);

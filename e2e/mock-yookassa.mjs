@@ -67,6 +67,7 @@ http
         const tree = {
           "/": [
             { name: "77 Longoni Ego", type: "dir", path: "/77 Longoni Ego" },
+            { name: "Мел", type: "dir", path: "/Мел" },
             f("/76.jpg"),
             f("/78.jpg"),
             f("/78 (2).jpg"),
@@ -74,6 +75,7 @@ http
             { name: "заметки.txt", type: "file", path: "/заметки.txt", md5: "t", size: 10, mime_type: "text/plain", media_type: "document" },
           ],
           "/77 Longoni Ego": [f("/77 Longoni Ego/a.jpg"), f("/77 Longoni Ego/b.jpg")],
+          "/Мел": [f("/Мел/205 Мел Taom.jpg")],
         };
         if (u.pathname === "/yadisk/file") {
           res.writeHead(200, { "Content-Type": "image/png" });

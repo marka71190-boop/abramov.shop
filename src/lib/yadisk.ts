@@ -63,6 +63,7 @@ export interface PhotoGroup {
   number: string;
   name: string; // название из имени файла/папки — для нового товара
   files: DiskFile[];
+  folder: string; // в какой папке на Диске лежит: «Мел», «Кии / Longoni»; пусто — прямо в общей папке
   product: { id: string; name: string } | null;
   fresh: number; // сколько фото ещё не загружали
 }
@@ -97,41 +98,42 @@ export async function scanDisk(raw: string): Promise<DiskScan> {
   const groups = new Map<string, PhotoGroup>();
   const skipped: string[] = [];
   let total = 0;
-  const add = (num: string, name: string, it: DiskItem) => {
+  const add = (num: string, name: string, it: DiskItem, folder: string) => {
     if (total >= MAX_PHOTOS || (it.size ?? 0) > MAX_FILE) return;
     total++;
     const k = normNumber(num);
-    const g = groups.get(k) ?? { number: num, name: "", files: [], product: null, fresh: 0 };
+    const g = groups.get(k) ?? { number: num, name: "", files: [], folder, product: null, fresh: 0 };
     if (!g.name && name) g.name = name;
     g.files.push({ path: it.path, name: it.name, md5: it.md5 ?? "" });
     groups.set(k, g);
   };
   // Все фото внутри папки с номером — к этому номеру (вложенные папки тоже)
-  const collect = async (path: string, num: string, name: string, depth: number) => {
+  const collect = async (path: string, num: string, name: string, depth: number, folder: string) => {
     const d = await listDir(link, path);
     const items = (d._embedded?.items ?? []).sort(byName);
-    for (const it of items) if (isPhoto(it)) add(num, name, it);
-    if (depth < 2) for (const it of items) if (it.type === "dir") await collect(it.path, num, name, depth + 1);
+    for (const it of items) if (isPhoto(it)) add(num, name, it, folder);
+    if (depth < 2) for (const it of items) if (it.type === "dir") await collect(it.path, num, name, depth + 1, folder);
   };
-  const walk = async (items: DiskItem[], depth: number) => {
+  // Папки без номера («Мел», «Кии») — разделы: заходим внутрь и запоминаем, откуда фото
+  const walk = async (items: DiskItem[], depth: number, folder: string) => {
     for (const it of items.sort(byName)) {
       if (it.type === "dir") {
         const k = parseKey(it.name, false);
-        if (k) await collect(it.path, k.number, k.name, 0);
-        else if (depth < 3) await walk((await listDir(link, it.path))._embedded?.items ?? [], depth + 1);
+        if (k) await collect(it.path, k.number, k.name, 0, folder);
+        else if (depth < 3) await walk((await listDir(link, it.path))._embedded?.items ?? [], depth + 1, folder ? `${folder} / ${it.name}` : it.name);
       } else if (isPhoto(it)) {
         const k = parseKey(it.name, true);
-        if (k) add(k.number, k.name, it);
-        else skipped.push(it.name);
+        if (k) add(k.number, k.name, it, folder);
+        else skipped.push(folder ? `${folder} / ${it.name}` : it.name);
       }
     }
   };
   if (root.type === "file") {
     // Ссылка на одно фото
     const k = isPhoto(root) ? parseKey(root.name, true) : null;
-    if (k) add(k.number, k.name, { ...root, path: "/" });
+    if (k) add(k.number, k.name, { ...root, path: "/" }, "");
     else skipped.push(root.name);
-  } else await walk(root._embedded?.items ?? [], 0);
+  } else await walk(root._embedded?.items ?? [], 0, "");
 
   const list = [...groups.values()];
   const [found, done] = await Promise.all([
@@ -150,7 +152,7 @@ export async function scanDisk(raw: string): Promise<DiskScan> {
     g.product = found.get(normNumber(g.number)) ?? null;
     g.fresh = g.files.filter((f) => !done.has(src(f, link))).length;
   }
-  list.sort((a, b) => a.number.localeCompare(b.number, "ru", { numeric: true }));
+  list.sort((a, b) => a.folder.localeCompare(b.folder, "ru") || a.number.localeCompare(b.number, "ru", { numeric: true }));
   return { link, title: root.name, groups: list, skipped: skipped.slice(0, 50) };
 }
 
