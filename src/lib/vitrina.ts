@@ -29,7 +29,8 @@ export interface VitrinaCue {
   public: boolean; // открыт на сайте — гость увидит; скрытый и черновик на витрине не показываются
 }
 
-const SPEC_KEYS = ["brand", "length", "weight", "construction", "shaft", "tip"];
+// Главное о кие на витрине: мастер, турняк и шафт, потом размеры
+const SPEC_KEYS = ["brand", "butt", "shaft", "length", "weight", "construction", "inlays", "tip"];
 
 export async function listVitrinas() {
   return db.select().from(s.vitrina).orderBy(asc(s.vitrina.createdAt));

@@ -19,7 +19,7 @@ async function cue(name, slug, visibility, photos) {
   await q("insert into product_variant (id, product_id, name, stock) values (gen_random_uuid()::text, $1, 'Основной', 1)", [p.id]);
   for (const [i, url] of photos.entries())
     await q("insert into product_image (id, product_id, url, alt, sort_order) values (gen_random_uuid()::text, $1, $2, '', $3)", [p.id, url, i]);
-  for (const [key, value] of [["length", "160"], ["weight", "700"]])
+  for (const [key, value] of [["length", "160"], ["weight", "700"], ["butt", "Эбен"]])
     await q("insert into product_attribute (product_id, attribute_id, value) select $1, id, $3 from attribute where key = $2 on conflict do nothing", [p.id, key, value]);
   return p.id;
 }
@@ -59,7 +59,7 @@ test("витрина в клубе: QR-код, добавить и убрать 
   const cards = g.locator(".vcard");
   assert.deepEqual(await cards.locator(".vcard__name").allTextContents(), ["Кий Витрина Бета", "Кий Витрина Альфа"]);
   const alfa = cards.nth(1);
-  assert.match(await alfa.locator(".vcard__specs").innerText(), /Длина\s+160 см[\s\S]*Вес\s+700/i);
+  assert.match(await alfa.locator(".vcard__specs").innerText(), /Турняк\s+Эбен[\s\S]*Длина\s+160 см[\s\S]*Вес\s+700/i);
   assert.equal(await alfa.locator(".vcard__slide img").count(), 2, "все фото кия");
   assert.equal(await alfa.locator(".vcard__count").innerText(), "1 / 2");
   // Описание: коротко, по кнопке — полностью
