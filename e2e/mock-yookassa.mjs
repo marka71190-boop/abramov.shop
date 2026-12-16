@@ -7,6 +7,8 @@ import { randomUUID } from "node:crypto";
 
 const port = Number(process.argv[2] ?? 4010);
 const payments = new Map();
+const ozonLog = [];
+const ozonTasks = new Map();
 http
   .createServer((req, res) => {
     let body = "";
@@ -60,6 +62,59 @@ http
         return html(404, "404");
       }
       // Яндекс.Диск (как cloud-api.yandex.net): публичная папка с фото киев по номерам
+      // Ozon Seller API: склады, категории, бренды, выгрузка карточек, проверка, цены и остатки.
+      // GET /ozon/_log — что сайт присылал (для проверок в тестах)
+      if (req.url.startsWith("/ozon/")) {
+        const path = req.url.split("?")[0].slice("/ozon".length);
+        if (path === "/_log") return send(200, ozonLog);
+        if (req.headers["client-id"] !== "123456" || req.headers["api-key"] !== "ozon-e2e-key") return send(403, { code: 7, message: "Invalid Api-Key" });
+        const b = JSON.parse(body || "{}");
+        ozonLog.push({ path, body: b });
+        if (path === "/v1/warehouse/list") return send(200, { result: [{ warehouse_id: 22000000001, name: "Склад Абрамов FBS", status: "created" }] });
+        if (path === "/v1/description-category/tree")
+          return send(200, {
+            result: [
+              {
+                description_category_id: 1,
+                category_name: "Спорт и отдых",
+                disabled: false,
+                children: [
+                  {
+                    description_category_id: 17028930,
+                    category_name: "Бильярд",
+                    disabled: false,
+                    children: [
+                      { type_id: 970895123, type_name: "Кий для бильярда", disabled: false, children: [] },
+                      { type_id: 970895124, type_name: "Мел для бильярда", disabled: false, children: [] },
+                    ],
+                  },
+                ],
+              },
+            ],
+          });
+        if (path === "/v1/description-category/attribute/values/search") return send(200, { result: b.value === "Taom" ? [{ id: 5551, value: "Taom" }] : [] });
+        if (path === "/v3/product/import") {
+          const task = 1000 + ozonTasks.size;
+          ozonTasks.set(task, b.items);
+          return send(200, { result: { task_id: task } });
+        }
+        if (path === "/v1/product/import/info") {
+          const items = ozonTasks.get(Number(b.task_id)) ?? [];
+          return send(200, {
+            result: {
+              items: items.map((it, i) =>
+                /Мел/.test(it.name)
+                  ? { offer_id: it.offer_id, product_id: 0, status: "failed", errors: [{ attribute_name: "Цвет товара", description: "Заполните обязательную характеристику", level: "error" }] }
+                  : { offer_id: it.offer_id, product_id: 900000 + i, status: "imported", errors: [] },
+              ),
+              total: items.length,
+            },
+          });
+        }
+        if (path === "/v1/product/import/prices") return send(200, { result: b.prices.map((x) => ({ offer_id: x.offer_id, updated: true, errors: [] })) });
+        if (path === "/v2/products/stocks") return send(200, { result: b.stocks.map((x) => ({ offer_id: x.offer_id, updated: true, errors: [] })) });
+        return send(404, { message: "not found" });
+      }
       if (req.url.startsWith("/yadisk/")) {
         const u = new URL(req.url, "http://x");
         const png = "iVBORw0KGgoAAAANSUhEUgAAACgAAAAoCAIAAAADnC86AAAAMElEQVR4nO3NQQkAAAgEsAtmTjMZyxKCn8H+y3S9iFgsFovFYrFYLBaLxWKxWHxnAavAAxcOI1nQAAAAAElFTkSuQmCC";

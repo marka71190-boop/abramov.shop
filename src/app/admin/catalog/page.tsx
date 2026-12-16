@@ -64,6 +64,9 @@ export default async function CatalogAdmin() {
           <Link className="btn btn--line btn--sm" href="/admin/catalog/bundles">
             Комплекты
           </Link>
+          <Link className="btn btn--line btn--sm" href="/admin/catalog/ozon">
+            Ozon
+          </Link>
           <Link className="btn btn--line btn--sm" href="/admin/catalog/iosif">
             Страница Иосифа
           </Link>

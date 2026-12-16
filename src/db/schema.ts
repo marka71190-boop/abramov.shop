@@ -2039,3 +2039,29 @@ export const vitrinaItem = pgTable(
   },
   (t) => [primaryKey({ columns: [t.vitrinaId, t.productId] })],
 );
+
+/**
+ * Товары на Ozon: один вариант нашего товара = одно предложение (offer_id) на Ozon.
+ * Цены и остатки отправляются на Ozon из нашего склада; статус и ошибки модерации Ozon — здесь.
+ */
+export const ozonOffer = pgTable(
+  "ozon_offer",
+  {
+    variantId: text("variant_id")
+      .primaryKey()
+      .references(() => productVariant.id, { onDelete: "cascade" }),
+    productId: text("product_id")
+      .notNull()
+      .references(() => product.id, { onDelete: "cascade" }),
+    offerId: text("offer_id").notNull().unique(), // артикул на Ozon — не меняется
+    status: text("status").default("new").notNull(), // new | processing | imported | failed
+    errors: jsonb("errors").$type<string[]>().default([]).notNull(),
+    taskId: text("task_id"),
+    ozonProductId: text("ozon_product_id"),
+    price: integer("price"), // последняя отправленная цена, копейки
+    stock: integer("stock"), // последний отправленный остаток
+    syncedAt: timestamp("synced_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("ozon_offer_product_idx").on(t.productId)],
+);

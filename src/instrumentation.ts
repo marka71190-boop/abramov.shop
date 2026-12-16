@@ -103,6 +103,9 @@ export async function register() {
     await checkClubLow();
     const { requestReviews } = await import("@/lib/review-request");
     await requestReviews();
+    // Ozon: проверка карточек, цены и остатки
+    const { ozonHourly } = await import("@/lib/ozon");
+    await ozonHourly().catch((e) => console.error("[ozon]", e instanceof Error ? e.message : e));
   };
   // Недельное пополнение клубов: понедельник, 10:00 по Москве — список «что отвезти до нормы»
   const { weeklyRefillDigest } = await import("@/lib/club-low");

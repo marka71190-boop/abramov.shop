@@ -44,6 +44,7 @@ Next.js 16 · React 19 · TypeScript · PostgreSQL · Drizzle ORM · Better Auth
 | Фото с Яндекс.Диска по номеру товара (`product.number`), автосоздание черновиков | `src/lib/yadisk.ts`, `src/lib/yadisk-parse.ts`, `src/app/admin/catalog/photos` (в тестах — заглушка `YADISK_API_URL`) |
 | Витрина в клубе: страница `/vitrina/<slug>` по QR-коду, кии добавляются в админке | `src/lib/vitrina.ts`, `src/app/admin/catalog/vitrina`, `src/app/(shop)/vitrina`, `src/app/(print)/print/vitrina` |
 | Страница Иосифа Абрамова `/iosif-abramov`: очередь на кии Терзяна (место = товар, остаток = места), коллекция киёв | `src/lib/iosif.ts`, `src/app/(shop)/iosif-abramov`, `src/app/admin/catalog/iosif` |
+| Ozon: ключ Seller API (шифруется), склад FBS, сопоставление категорий, выгрузка карточек, цены с наценкой и остатки раз в час | `src/lib/ozon.ts`, `src/app/admin/catalog/ozon` (в тестах — заглушка `OZON_API_URL`) |
 | Склад, клубы, ячейки, этикетки, «Что докупить», заказы поставщикам | `src/app/admin/stock`, `src/lib/club-stock.ts`, `src/lib/reorder.ts`, `src/lib/bins.ts` |
 | Касса, смены, зарплата кассира (процент от выручки) | `src/app/admin/pos`, `src/app/kassa`, `src/lib/pos*.ts` |
 | Заказы, ЮKassa, СДЭК, возвраты | `src/lib/orders.ts`, `src/lib/yookassa.ts`, `src/lib/cdek.ts`, `src/lib/returns.ts` |
