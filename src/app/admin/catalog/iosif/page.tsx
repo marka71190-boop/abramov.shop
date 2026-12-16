@@ -52,7 +52,7 @@ export default async function IosifAdminPage() {
         <a href="/iosif-abramov" target="_blank" rel="noreferrer">
           abramov.shop/iosif-abramov
         </a>
-        . Здесь — очередь на кии Даниила Терзяна и коллекция киёв Иосифа.
+        . Здесь — очередь на кии Данила Терзяна и коллекция киёв Иосифа.
       </p>
       <IosifForm products={queue} value={settings} />
       {col && (

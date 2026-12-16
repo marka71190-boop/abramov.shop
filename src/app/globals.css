@@ -9236,3 +9236,340 @@ tr[data-picked] td {
     grid-template-columns: 64px 1fr;
   }
 }
+
+/* Страница Иосифа: анимации. Без JS и при «уменьшить движение» всё видно сразу */
+@keyframes iosif-rise {
+  from {
+    opacity: 0;
+    transform: translateY(26px);
+  }
+}
+@keyframes iosif-zoom {
+  from {
+    transform: scale(1.12);
+    opacity: 0;
+  }
+}
+@keyframes iosif-run {
+  to {
+    transform: translateX(-50%);
+  }
+}
+@keyframes iosif-glow {
+  50% {
+    box-shadow: 0 0 0 10px rgba(220, 191, 131, 0), 0 20px 50px -20px rgba(220, 191, 131, 0.6);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .iosif-rise {
+    animation: iosif-rise 0.9s var(--ease-out) both;
+    animation-delay: var(--d, 0ms);
+  }
+  .iosif-hero__frame img {
+    animation: iosif-zoom 1.6s var(--ease-out) both;
+  }
+  .iosif-hero__badge {
+    animation: iosif-rise 0.9s 0.6s var(--ease-out) both, iosif-glow 3.2s 1.6s ease-in-out infinite;
+  }
+  .iosif-ticker__run {
+    animation: iosif-run 38s linear infinite;
+  }
+}
+.iosif-hero__name .iosif-rise {
+  display: inline-block;
+  /* у каждой строки — своё золото: у блочных строк градиент родителя на текст не ложится */
+  background: linear-gradient(180deg, #fff 10%, var(--c-gold-hi) 110%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+html[data-motion] .iosif [data-reveal] {
+  opacity: 0;
+  transform: translateY(30px);
+  transition:
+    opacity 0.8s var(--ease-out),
+    transform 0.8s var(--ease-out);
+  transition-delay: var(--d, 0ms);
+}
+html[data-motion] .iosif [data-reveal][data-shown] {
+  opacity: 1;
+  transform: none;
+}
+/* Для «набегающих» чисел — цифры одной ширины, текст не прыгает */
+.iosif [data-count] {
+  font-variant-numeric: tabular-nums;
+}
+.iosif-hero__frame {
+  overflow: hidden;
+  border-radius: 24px 24px 0 0;
+  transform: translateY(var(--py, 0px));
+  will-change: transform;
+}
+.iosif-hero__photo .iosif-hero__frame img {
+  border-radius: 0;
+}
+.iosif-hero__badge {
+  position: absolute;
+  left: -18px;
+  bottom: 14%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 18px 12px 14px;
+  border-radius: 18px;
+  background: linear-gradient(150deg, #ecd39f, #b8862b);
+  color: #1a1408;
+  box-shadow: 0 0 0 0 rgba(220, 191, 131, 0.55), 0 20px 50px -20px rgba(220, 191, 131, 0.6);
+}
+.iosif-hero__badge b {
+  font-family: var(--font-display);
+  font-size: 46px;
+  line-height: 1;
+}
+.iosif-hero__badge span {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  line-height: 1.25;
+}
+.iosif-ticker {
+  overflow: hidden;
+  border-bottom: 1px solid var(--c-line);
+  background: var(--c-panel);
+  padding: 14px 0;
+}
+.iosif-ticker__run {
+  display: flex;
+  width: max-content;
+  white-space: nowrap;
+  font-family: var(--font-display);
+  font-size: 18px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--c-muted);
+}
+.iosif-ticker__run > span {
+  padding-right: 24px;
+}
+.iosif-ticker i {
+  color: var(--c-gold);
+  font-style: normal;
+  margin: 0 14px;
+}
+.iosif-numbers {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+.iosif-num {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 24px 22px;
+  border: 1px solid var(--c-line);
+  border-radius: 20px;
+  background: radial-gradient(90% 120% at 0% 0%, rgba(220, 191, 131, 0.1), transparent 60%), var(--c-panel);
+}
+.iosif-num b {
+  font-family: var(--font-display);
+  font-size: clamp(52px, 7vw, 88px);
+  line-height: 0.95;
+  background: linear-gradient(180deg, #fff, var(--c-gold-hi) 120%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.iosif-num span {
+  color: var(--c-muted);
+  font-size: 14px;
+  line-height: 1.4;
+}
+.iosif-finals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+.iosif-final {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  padding: 18px 22px;
+  border: 1px solid rgba(220, 191, 131, 0.3);
+  border-radius: 16px;
+  background: var(--c-gold-soft);
+}
+.iosif-final b {
+  font-family: var(--font-display);
+  font-size: 40px;
+  color: var(--c-gold-hi);
+  line-height: 1;
+}
+.iosif-final span {
+  color: var(--c-muted);
+  font-size: 14px;
+}
+.iosif-story {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: clamp(24px, 5vw, 64px);
+  align-items: center;
+}
+.iosif-story__text p {
+  margin: 0 0 14px;
+  color: var(--c-muted);
+  font-size: 17px;
+  line-height: 1.7;
+}
+.iosif-quote {
+  position: relative;
+  margin: 0;
+  padding: 36px 32px 28px;
+  border-left: 3px solid var(--c-gold);
+  border-radius: 0 20px 20px 0;
+  background: var(--c-panel);
+  font-family: var(--font-display);
+  font-size: clamp(24px, 3vw, 34px);
+  line-height: 1.2;
+}
+.iosif-quote > span {
+  position: absolute;
+  top: 10px;
+  left: 30px;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--c-gold);
+  opacity: 0.6;
+}
+.iosif-quote cite {
+  display: block;
+  margin-top: 14px;
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-style: normal;
+  color: var(--c-muted);
+}
+.iosif-line {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 28px;
+  position: relative;
+}
+.iosif-line::before {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  background: linear-gradient(180deg, var(--c-gold), rgba(220, 191, 131, 0.1));
+}
+.iosif-line__item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 90px 1fr;
+  gap: 16px;
+  padding: 14px 0;
+}
+.iosif-line__item::before {
+  content: "";
+  position: absolute;
+  left: -28px;
+  top: 22px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--c-bg);
+  border: 2px solid var(--c-gold);
+}
+.iosif-line__item--wc::before {
+  background: var(--c-gold);
+  box-shadow: 0 0 0 5px rgba(220, 191, 131, 0.18);
+}
+.iosif-line__year {
+  font-family: var(--font-display);
+  font-size: 28px;
+  color: var(--c-gold);
+  line-height: 1.1;
+}
+.iosif-line__body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 18px;
+  border: 1px solid var(--c-line);
+  border-radius: 14px;
+  background: var(--c-panel);
+}
+.iosif-line__item--wc .iosif-line__body {
+  border-color: rgba(220, 191, 131, 0.35);
+}
+.iosif-line__kind {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--c-gold);
+}
+.iosif-line__body b {
+  font-size: 17px;
+}
+.iosif-line__body .muted {
+  font-size: 14px;
+  line-height: 1.5;
+}
+.iosif-wall {
+  columns: 4 220px;
+  column-gap: 12px;
+}
+.iosif-wall__item {
+  display: block;
+  width: 100%;
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--c-panel);
+  cursor: zoom-in;
+  break-inside: avoid;
+}
+.iosif-wall__item img {
+  display: block;
+  width: 100%;
+  height: auto;
+  transition: transform 0.6s var(--ease-out);
+}
+.iosif-wall__item:hover img {
+  transform: scale(1.05);
+}
+@media (max-width: 860px) {
+  .iosif-numbers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .iosif-finals {
+    grid-template-columns: 1fr;
+  }
+  .iosif-story {
+    grid-template-columns: 1fr;
+  }
+  .iosif-hero__badge {
+    left: 8px;
+  }
+}
+@media (max-width: 520px) {
+  .iosif-line {
+    padding-left: 22px;
+  }
+  .iosif-line__item {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .iosif-line__item::before {
+    left: -22px;
+    top: 20px;
+  }
+  .iosif-wall {
+    columns: 2;
+  }
+}

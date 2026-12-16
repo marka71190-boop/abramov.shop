@@ -1,5 +1,5 @@
 /**
- * Страница Иосифа Абрамова: очередь на кии Даниила Терзяна (набор раз в два месяца) и коллекция киёв Иосифа.
+ * Страница Иосифа Абрамова: очередь на кии Данила Терзяна (набор раз в два месяца) и коллекция киёв Иосифа.
  * Место в очереди — обычный товар каталога: остаток = свободные места, оплата — как у любого заказа.
  */
 import "server-only";
@@ -11,12 +11,13 @@ import { shopVariants } from "@/lib/variant-names";
 const KEY = "iosif-page";
 
 export interface IosifSettings {
-  queueProductId: string; // товар «Место в очереди на кий Даниила Терзяна»
+  queueProductId: string; // товар «Место в очереди на кий Данила Терзяна»
   nextRoundAt: string; // YYYY-MM-DD — когда следующий набор; пусто — не показываем
   slots: number; // мест в наборе — для «осталось 3 из 10»; 0 — не показываем «из»
+  photos: string[]; // фото Иосифа для галереи на странице (первое главное фото — постоянное, из /images)
 }
 
-export const IOSIF_DEFAULTS: IosifSettings = { queueProductId: "", nextRoundAt: "", slots: 0 };
+export const IOSIF_DEFAULTS: IosifSettings = { queueProductId: "", nextRoundAt: "", slots: 0, photos: [] };
 
 export async function getIosifSettings(): Promise<IosifSettings> {
   const row = await db.query.setting.findFirst({ where: eq(s.setting.key, KEY) });
