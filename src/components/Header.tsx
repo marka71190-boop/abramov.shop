@@ -43,6 +43,9 @@ export function Header({
           <Link href="/service">Мастерская</Link>
           <Link href="/trenirovki">Тренировки</Link>
           {/* Второстепенные пункты прячем на узких экранах — они есть в подвале */}
+          <Link href="/iosif-abramov" className="nav__minor">
+            Иосиф Абрамов
+          </Link>
           <Link href="/#bonus" className="nav__minor">
             Бонусы
           </Link>

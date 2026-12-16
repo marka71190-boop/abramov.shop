@@ -33,7 +33,9 @@ export function VitrinaEditor({
   qr,
   items,
   candidates,
+  compact,
 }: {
+  compact?: boolean; // без QR-кода и настроек — для коллекции на странице Иосифа
   vitrina: { id: string; slug: string; title: string; address: string; note: string };
   url: string;
   qr: string;
@@ -61,6 +63,7 @@ export function VitrinaEditor({
 
   return (
     <div className="panel stack vitrina-admin" data-vitrina={vitrina.slug}>
+      {!compact && (
       <div className="vitrina-admin__head">
         <div className="vitrina-admin__qr" dangerouslySetInnerHTML={{ __html: qr }} aria-label="QR-код витрины" />
         <div className="stack" style={{ gap: 8, minWidth: 0 }}>
@@ -82,11 +85,14 @@ export function VitrinaEditor({
           </div>
         </div>
       </div>
+      )}
 
       {msg.ok && <div className="form-ok">{msg.ok}</div>}
       {msg.error && <div className="form-error">{msg.error}</div>}
 
-      <h3 style={{ margin: "8px 0 0" }}>На витрине: {items.length}</h3>
+      <h3 style={{ margin: "8px 0 0" }}>
+        {compact ? "В коллекции" : "На витрине"}: {items.length}
+      </h3>
       {items.length === 0 && <div className="notice notice--muted">Пока пусто — добавьте кии ниже.</div>}
       <ol className="vitrina-admin__list">
         {items.map((it, i) => (
@@ -96,7 +102,7 @@ export function VitrinaEditor({
               <Link href={`/admin/catalog/product/${it.id}`}>{it.name}</Link>
               <div className="muted small">
                 {rub(it.price)} · фото: {it.photos.length}
-                {!it.public && <span className="pill pill--warn" style={{ marginLeft: 6 }}>скрыт на сайте — гость не увидит</span>}
+                {!it.public && <span className="pill pill--warn" style={{ marginLeft: 6 }}>{compact ? "скрыт в каталоге — показан как личный, без цены" : "скрыт на сайте — гость не увидит"}</span>}
                 {it.stock <= 0 && <span className="pill pill--warn" style={{ marginLeft: 6 }}>нет в наличии</span>}
               </div>
             </div>
@@ -121,7 +127,7 @@ export function VitrinaEditor({
         ))}
       </ol>
 
-      <h3 style={{ margin: "8px 0 0" }}>Добавить на витрину</h3>
+      <h3 style={{ margin: "8px 0 0" }}>{compact ? "Добавить в коллекцию" : "Добавить на витрину"}</h3>
       <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Название кия или номер" aria-label={`Найти кий для витрины «${vitrina.title}»`} />
       {!needle && found.length > 0 && <div className="muted small">Кии из каталога, которых ещё нет на витрине:</div>}
       <ul className="vitrina-admin__list">
@@ -143,6 +149,7 @@ export function VitrinaEditor({
       </ul>
       {needle && !found.length && <div className="muted small">Ничего не нашлось.</div>}
 
+      {!compact && (
       <details>
         <summary style={{ cursor: "pointer" }}>Название, адрес и подпись для гостя</summary>
         <form action={save} className="stack" style={{ marginTop: 12 }}>
@@ -165,6 +172,7 @@ export function VitrinaEditor({
           </button>
         </form>
       </details>
+      )}
     </div>
   );
 }

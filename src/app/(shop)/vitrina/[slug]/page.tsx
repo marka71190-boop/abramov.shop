@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { og } from "@/lib/seo";
-import { getVitrina, vitrinaCues } from "@/lib/vitrina";
+import { COLLECTION_SLUG, getVitrina, vitrinaCues } from "@/lib/vitrina";
 import { VitrinaView } from "./VitrinaView";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +21,7 @@ export async function generateMetadata({ params }: P): Promise<Metadata> {
 export default async function VitrinaPage({ params }: P) {
   const { slug } = await params;
   const v = await getVitrina({ slug: String(slug).slice(0, 60) });
-  if (!v) notFound();
+  if (!v || v.slug === COLLECTION_SLUG) notFound(); // коллекция Иосифа — на его странице
   const cues = await vitrinaCues(v.id, true);
   const word = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? "кий" : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? "кия" : "киёв");
   return (

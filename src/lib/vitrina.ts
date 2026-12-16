@@ -3,7 +3,7 @@
  * Кии добавляют и убирают в админке; карточки товаров остаются в каталоге как были.
  */
 import "server-only";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, ne } from "drizzle-orm";
 import { db, schema as s } from "@/db";
 import { attrValues, formatAttr, listAttributes } from "@/lib/attributes";
 import { SITE } from "@/lib/site";
@@ -11,6 +11,9 @@ import { isPublic } from "@/lib/visibility";
 import { shopVariants } from "@/lib/variant-names";
 
 export type Vitrina = typeof s.vitrina.$inferSelect;
+
+/** Коллекция киёв Иосифа Абрамова — тот же список киёв, но показывается на его странице, а не как витрина клуба */
+export const COLLECTION_SLUG = "kollekciya-iosifa-abramova";
 
 export const vitrinaUrl = (slug: string) => `${SITE.url}/vitrina/${slug}`;
 
@@ -33,7 +36,7 @@ export interface VitrinaCue {
 const SPEC_KEYS = ["brand", "butt", "shaft", "length", "weight", "construction", "inlays", "tip"];
 
 export async function listVitrinas() {
-  return db.select().from(s.vitrina).orderBy(asc(s.vitrina.createdAt));
+  return db.select().from(s.vitrina).where(ne(s.vitrina.slug, COLLECTION_SLUG)).orderBy(asc(s.vitrina.createdAt));
 }
 
 export async function getVitrina(by: { slug: string } | { id: string }) {
@@ -45,15 +48,21 @@ export async function getVitrina(by: { slug: string } | { id: string }) {
   return sc ?? null;
 }
 
-/** Кии витрины по порядку. publicOnly — только открытые на сайте (для гостя) */
-export async function vitrinaCues(vitrinaId: string, publicOnly: boolean): Promise<VitrinaCue[]> {
+/**
+ * Кии витрины по порядку. publicOnly — только открытые на сайте (для гостя);
+ * "collection" — ещё и скрытые: личные кии коллекции, которые показываем, но не продаём (черновики — нет)
+ */
+export async function vitrinaCues(vitrinaId: string, publicOnly: boolean | "collection"): Promise<VitrinaCue[]> {
   const rows = await db
     .select({ p: s.product })
     .from(s.vitrinaItem)
     .innerJoin(s.product, eq(s.product.id, s.vitrinaItem.productId))
     .where(eq(s.vitrinaItem.vitrinaId, vitrinaId))
     .orderBy(asc(s.vitrinaItem.sortOrder), asc(s.vitrinaItem.addedAt));
-  const list = rows.map((r) => r.p).filter((p) => !publicOnly || (isPublic(p) && p.channel !== "WHOLESALE"));
+  const sellable = (p: typeof s.product.$inferSelect) => isPublic(p) && p.channel !== "WHOLESALE";
+  const list = rows
+    .map((r) => r.p)
+    .filter((p) => !publicOnly || sellable(p) || (publicOnly === "collection" && p.visibility === "HIDDEN"));
   if (!list.length) return [];
   const ids = list.map((p) => p.id);
   const [images, variants, attrs, vals] = await Promise.all([

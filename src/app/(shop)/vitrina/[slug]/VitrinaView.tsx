@@ -18,16 +18,17 @@ interface Cue {
   description: string;
   isUnique: boolean;
   isExclusive: boolean;
+  public?: boolean; // false — личный кий из коллекции: показываем, но не продаём
 }
 
 /** Кии витрины: крупные фото листаются пальцем, по нажатию — на весь экран; характеристики и описание тут же */
-export function VitrinaView({ cues }: { cues: Cue[] }) {
+export function VitrinaView({ cues, stockNote = "Уточните наличие у администратора" }: { cues: Cue[]; stockNote?: string }) {
   const [open, setOpen] = useState<{ cue: Cue; at: number } | null>(null);
   return (
     <>
       <div className="vitrina-grid">
         {cues.map((c, i) => (
-          <VitrinaCard key={c.id} c={c} n={i + 1} eager={i < 2} onPhoto={(at) => setOpen({ cue: c, at })} />
+          <VitrinaCard key={c.id} c={c} n={i + 1} eager={i < 2} stockNote={stockNote} onPhoto={(at) => setOpen({ cue: c, at })} />
         ))}
       </div>
       {open && (
@@ -37,7 +38,7 @@ export function VitrinaView({ cues }: { cues: Cue[] }) {
   );
 }
 
-function VitrinaCard({ c, n, eager, onPhoto }: { c: Cue; n: number; eager: boolean; onPhoto: (at: number) => void }) {
+function VitrinaCard({ c, n, eager, stockNote, onPhoto }: { c: Cue; n: number; eager: boolean; stockNote: string; onPhoto: (at: number) => void }) {
   const track = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState(0);
   const [more, setMore] = useState(false);
@@ -126,6 +127,11 @@ function VitrinaCard({ c, n, eager, onPhoto }: { c: Cue; n: number; eager: boole
             )}
           </div>
         )}
+        {c.public === false ? (
+          <div className="vcard__foot">
+            <div className="vcard__personal">Личный кий — не продаётся</div>
+          </div>
+        ) : (
         <div className="vcard__foot">
           <div className="vcard__price">
             {c.oldPrice && c.oldPrice > c.price && <s className="muted">{rub(c.oldPrice)}</s>}
@@ -135,7 +141,8 @@ function VitrinaCard({ c, n, eager, onPhoto }: { c: Cue; n: number; eager: boole
             Подробнее
           </Link>
         </div>
-        {c.stock <= 0 && <div className="muted small">Уточните наличие у администратора</div>}
+        )}
+        {c.public !== false && c.stock <= 0 && <div className="muted small">{stockNote}</div>}
       </div>
     </article>
   );
