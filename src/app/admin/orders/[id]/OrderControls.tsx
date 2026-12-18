@@ -101,6 +101,14 @@ export function OrderControls({ id, status, track, cdek, testPay, paid, owner, p
             />,
             "dl",
           )}
+          {form(
+            <Op
+              op="unship"
+              label={pickup ? "Отменить «Готов к выдаче»" : "Отменить «В пути» — ещё не отправили"}
+              confirmText="Вернуть заказ в «Собираем»? Нажмите, если отметили отправку по ошибке."
+            />,
+            "us",
+          )}
         </div>
       )}
       {(status === "PAID" || status === "ASSEMBLING") && cdek.uuid && <div className="row">{form(<Op op="cdek-sync" label="Обновить из СДЭК" />, "cs2")}</div>}

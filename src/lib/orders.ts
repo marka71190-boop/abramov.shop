@@ -692,6 +692,16 @@ export async function setStatus(orderId: string, status: "PAID" | "ASSEMBLING" |
   if (status === "SHIPPED" && o.status !== "SHIPPED") await notifyOrder(orderId, "shipped");
 }
 
+/** «Отправлен» нажали по ошибке: заказ возвращается в «Собираем». Деньги, склад и бонусы не трогаем —
+ *  при отправке они не менялись. Трек оставляем: если его вписали руками, он пригодится при настоящей отправке. */
+export async function undoShipped(orderId: string, actorId: string) {
+  const o = await db.query.order.findFirst({ where: eq(s.order.id, orderId) });
+  if (!o) throw new OrderError("Заказ не найден");
+  if (o.status !== "SHIPPED") throw new OrderError("Отменить можно только статус «В пути»");
+  await db.update(s.order).set({ status: "ASSEMBLING", shippedAt: null }).where(and(eq(s.order.id, orderId), eq(s.order.status, "SHIPPED")));
+  await auditSystem(actorId, "order.unship", "order", orderId, { was: "SHIPPED", shippedAt: o.shippedAt });
+}
+
 // ============================================================
 // СДЭК
 // ============================================================

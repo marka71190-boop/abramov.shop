@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db, schema as s } from "@/db";
 import { audit } from "@/lib/audit";
-import { cancelOrder, markDelivered, markPaid, OrderError, refundOrder, setStatus, shipWithCdek, syncCdek } from "@/lib/orders";
+import { cancelOrder, markDelivered, markPaid, OrderError, refundOrder, setStatus, shipWithCdek, syncCdek, undoShipped } from "@/lib/orders";
 import { getSettings, saveSettings } from "@/lib/settings";
 import { requireAdmin } from "@/lib/viewer";
 import { yookassaEnabled } from "@/lib/yookassa";
@@ -101,6 +101,11 @@ export async function orderAction(_: ActionState, form: FormData): Promise<Actio
       case "shipped":
         await setStatus(id, "SHIPPED", me.id, String(form.get("track") ?? "").trim() || null);
         break;
+      case "unship":
+        await undoShipped(id, me.id);
+        revalidatePath(`/admin/orders/${id}`);
+        revalidatePath("/admin/orders");
+        return { ok: "Готово: заказ снова в «Собираем»" };
       case "track":
         await setStatus(id, (String(form.get("status")) as "PAID" | "ASSEMBLING" | "SHIPPED") || "SHIPPED", me.id, String(form.get("track") ?? "").trim() || null);
         break;
