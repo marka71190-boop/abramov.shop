@@ -18,6 +18,7 @@ import { notifyOrder } from "@/lib/telegram";
 import { computeQuote, type Quote, type QuoteInput } from "@/lib/pricing";
 import { getSettings } from "@/lib/settings";
 import type { UserRow } from "@/lib/viewer";
+import { AllocError, allocate, NO_STOCK, release as releaseStock, sellAnyway, type Source } from "@/lib/site-stock";
 import {
   createPayment,
   createRefund,
@@ -150,15 +151,26 @@ export async function placeOrder(user: UserRow, input: PlaceInput, origin: strin
     //    «только первый заказ» и код друга проверяются ниже уже без гонки двух вкладок
     await tx.select({ id: s.user.id }).from(s.user).where(eq(s.user.id, user.id)).for("update");
 
-    // 1. Резервируем товар: остаток не может уйти в минус
-    for (const l of quote.lines) {
+    // 1. Резервируем товар: сначала склад, потом клубы; остаток не может уйти в минус
+    const number = orderNumber();
+    const anyway = settings.stock.sellAnyway;
+    const sourcesByLine = new Map<number, Source[]>();
+    const special = new Map(
+      (
+        await tx
+          .select({ id: s.product.id, isUnique: s.product.isUnique, isLimited: s.product.isLimited })
+          .from(s.product)
+          .where(and(inArray(s.product.id, quote.lines.map((l) => l.productId).filter(Boolean) as string[]), or(eq(s.product.isUnique, true), eq(s.product.isLimited, true))))
+      ).map((r) => [r.id, r] as const),
+    );
+    for (const [i, l] of quote.lines.entries()) {
       if (l.spec) continue; // кий на заказ — делаем под покупателя, остатка нет
-      const r = await tx
-        .update(s.productVariant)
-        .set({ stock: sql`${s.productVariant.stock} - ${l.qty}` })
-        .where(and(eq(s.productVariant.id, l.variantRef ?? l.variantId), gte(s.productVariant.stock, l.qty)))
-        .returning({ id: s.productVariant.id });
-      if (!r.length) throw new OrderError(`«${l.name}» осталось меньше, чем в корзине. Обновите страницу`);
+      try {
+        sourcesByLine.set(i, await allocate(tx, l.variantRef ?? l.variantId, l.qty, { anyway: anyway && !special.get(l.productId)?.isLimited, unique: !!special.get(l.productId)?.isUnique, name: l.variantName ? `${l.name} · ${l.variantName}` : l.name, note: `Заказ ${number}` }));
+      } catch (e) {
+        if (e instanceof AllocError) throw new OrderError(e.message);
+        throw e;
+      }
     }
 
     // 2. Промокод: лимит использований проверяем атомарно
@@ -216,7 +228,7 @@ export async function placeOrder(user: UserRow, input: PlaceInput, origin: strin
     const [o] = await tx
       .insert(s.order)
       .values({
-        number: orderNumber(),
+        number,
         userId: user.id,
         status: "AWAITING_PAYMENT",
         customerName: input.name,
@@ -256,8 +268,9 @@ export async function placeOrder(user: UserRow, input: PlaceInput, origin: strin
       .returning();
 
     await tx.insert(s.orderItem).values(
-      quote.lines.map((l) => ({
+      quote.lines.map((l, i) => ({
         orderId: o.id,
+        sources: sourcesByLine.get(i) ?? null,
         productId: l.productId,
         variantId: l.spec ? null : (l.variantRef ?? l.variantId),
         wholesale: !!l.wholesale,
@@ -394,10 +407,7 @@ async function release(tx: Tx, o: OrderRow, restock: boolean, already: Returned 
     for (const i of items) {
       const qty = i.quantity - (already.restocked.get(i.id) ?? 0);
       if (!i.variantId || qty <= 0) continue;
-      await tx
-        .update(s.productVariant)
-        .set({ stock: sql`${s.productVariant.stock} + ${qty}` })
-        .where(eq(s.productVariant.id, i.variantId));
+      await releaseStock(tx, i.variantId, qty, i.sources, `Отмена заказа ${o.number}`);
     }
   }
   const n = o.bonusSpent / 100 - already.bonusBack;
@@ -417,6 +427,7 @@ async function release(tx: Tx, o: OrderRow, restock: boolean, already: Returned 
 }
 
 export async function markPaid(orderId: string, source: string) {
+  const anyway = await sellAnyway(); // до транзакции: внутри неё — только запросы через tx
   const changed = await db.transaction(async (tx) => {
     const o = await lockOrder(tx, orderId);
     if (!o) return false;
@@ -431,12 +442,15 @@ export async function markPaid(orderId: string, source: string) {
     const items = await tx.select().from(s.orderItem).where(eq(s.orderItem.orderId, o.id));
     for (const i of items) {
       if (!i.variantId) continue;
-      const r = await tx
-        .update(s.productVariant)
-        .set({ stock: sql`${s.productVariant.stock} - ${i.quantity}` })
-        .where(and(eq(s.productVariant.id, i.variantId), gte(s.productVariant.stock, i.quantity)))
-        .returning({ id: s.productVariant.id });
-      if (!r.length) problems.push(`не хватило товара «${i.name}»`);
+      // Снова резервируем со склада и клубов; не хватило — берём что есть и предупреждаем
+      try {
+        const src = await allocate(tx, i.variantId, i.quantity, { anyway: true, name: i.name, note: `Заказ ${o.number}: оплата после отмены` });
+        await tx.update(s.orderItem).set({ sources: src }).where(eq(s.orderItem.id, i.id));
+        const missing = src.filter((x) => x.clubId === NO_STOCK).reduce((a, x) => a + x.qty, 0);
+        if (missing && !anyway) problems.push(`не хватило товара «${i.name}» (${missing} шт)`);
+      } catch {
+        problems.push(`не хватило товара «${i.name}»`);
+      }
     }
     if (o.bonusSpent > 0 && o.userId) {
       const n = o.bonusSpent / 100;
@@ -706,6 +720,60 @@ export async function undoShipped(orderId: string, actorId: string) {
 // СДЭК
 // ============================================================
 
+/**
+ * Где лежит товар заказа: основной склад, клубы, «нет на остатке».
+ * Кий на заказ и старые заказы (без отметки) — основной склад.
+ */
+export function orderSources(items: { sources: Source[] | null; spec: string | null; variantId: string | null }[]) {
+  const clubs = new Set<string>();
+  let main = false;
+  let missing = 0;
+  for (const i of items) {
+    if (!i.sources?.length) {
+      main = true;
+      continue;
+    }
+    for (const x of i.sources) {
+      if (x.clubId === NO_STOCK) missing += x.qty;
+      else if (x.clubId) clubs.add(x.clubId);
+      else main = true;
+    }
+  }
+  return { clubs: [...clubs], main, missing };
+}
+
+/** Товар из клуба привезём на основной склад сами: в заказе отмечаем, что всё собирается на складе */
+export async function collectToMain(orderId: string, actorId: string) {
+  const o = await db.query.order.findFirst({ where: eq(s.order.id, orderId), with: { items: true } });
+  if (!o) throw new OrderError("Заказ не найден");
+  if (o.cdekOrderUuid) throw new OrderError("Отправление уже создано");
+  const was = orderSources(o.items).clubs;
+  if (!was.length) throw new OrderError("Весь товар уже на основном складе");
+  await db.transaction(async (tx) => {
+    for (const i of o.items) {
+      if (!i.sources?.some((x) => x.clubId && x.clubId !== NO_STOCK)) continue;
+      const merged: Source[] = [];
+      for (const x of i.sources) {
+        const to = x.clubId === NO_STOCK ? NO_STOCK : null;
+        const m = merged.find((y) => y.clubId === to);
+        if (m) m.qty += x.qty;
+        else merged.push({ clubId: to, qty: x.qty });
+      }
+      await tx.update(s.orderItem).set({ sources: merged }).where(eq(s.orderItem.id, i.id));
+    }
+    await tx.update(s.order).set({ shipFromClubId: null }).where(eq(s.order.id, o.id));
+  });
+  await auditSystem(actorId, "order.collect_main", "order", o.id, { clubs: was });
+}
+
+/** Ближайший день, когда курьер СДЭК может приехать в клуб: завтра, воскресенье — в понедельник */
+export function pickupDay(now = new Date()) {
+  const msk = new Date(now.toLocaleString("en-US", { timeZone: "Europe/Moscow" }));
+  msk.setDate(msk.getDate() + 1);
+  if (msk.getDay() === 0) msk.setDate(msk.getDate() + 1);
+  return `${msk.getFullYear()}-${String(msk.getMonth() + 1).padStart(2, "0")}-${String(msk.getDate()).padStart(2, "0")}`;
+}
+
 export async function shipWithCdek(orderId: string, actorId: string) {
   const settings = await getSettings();
   const o = await db.query.order.findFirst({ where: eq(s.order.id, orderId), with: { items: { with: { product: true } } } });
@@ -713,6 +781,22 @@ export async function shipWithCdek(orderId: string, actorId: string) {
   if (!["PAID", "ASSEMBLING"].includes(o.status)) throw new OrderError("Отправление создаётся для оплаченного заказа");
   if (o.cdekOrderUuid) throw new OrderError("Отправление уже создано");
   if (!o.cdekCityCode) throw new OrderError("В заказе нет кода города СДЭК — создайте отправление в личном кабинете СДЭК вручную");
+
+  // Откуда отправляем: товар в одном клубе — курьер СДЭК заберёт из клуба
+  const where = orderSources(o.items);
+  if (where.missing > 0) throw new OrderError(`В заказе есть товар «нет на остатке» (${where.missing} шт). Найдите его и поправьте остатки, потом создайте отправление`);
+  if (where.clubs.length > 1 || (where.clubs.length === 1 && where.main))
+    throw new OrderError("Товар лежит в разных местах. Привезите всё на основной склад и нажмите «Соберём на основном складе», потом создайте отправление");
+  const club = where.clubs.length ? await import("@/lib/clubs").then((m) => m.getClub(where.clubs[0])) : null;
+  if (where.clubs.length && !club) throw new OrderError("Клуб, где лежит товар, не найден");
+  let from: { cityCode: number; address: string; contact: string; phone: string } | null = null;
+  if (club) {
+    const { findCities } = await import("@/lib/cdek");
+    const city = (await findCities(club.city))[0];
+    if (!city) throw new OrderError(`СДЭК не нашёл город клуба «${club.city}»`);
+    if (!club.phone) throw new OrderError(`У клуба «${club.name}» не указан телефон — курьеру СДЭК нужен телефон. Впишите его в «Клубы»`);
+    from = { cityCode: city.code, address: club.address, contact: club.name, phone: club.phone };
+  }
 
   // Объявленная ценность — товары без доставки и сбора за международный заказ
   const goodsTotal = o.total - o.shippingCost - o.foreignFee;
@@ -724,25 +808,33 @@ export async function shipWithCdek(orderId: string, actorId: string) {
     goodsTotal,
     0,
   );
+  const parcel = parcelFor(
+    o.items.map((i) => ({
+      weightGrams: i.product?.weightGrams ?? 300,
+      lengthCm: i.product?.lengthCm ?? 10,
+      widthCm: i.product?.widthCm ?? 10,
+      heightCm: i.product?.heightCm ?? 10,
+      quantity: i.quantity,
+    })),
+  );
+  // Из клуба нужен тариф «от двери»: самый дешёвый до пункта выдачи (2) или до двери (1)
+  let fromTariff = 0;
+  if (from) {
+    const { calculateBest } = await import("@/lib/cdek");
+    fromTariff = (await calculateBest({ fromCityCode: from.cityCode, toCityCode: o.cdekCityCode, mode: o.cdekPvzCode ? 2 : 1, parcel })).tariff;
+  }
   const uuid = await createShipment({
     number: o.number,
-    tariff: o.deliveryTariff ?? (o.deliveryType === "PVZ" ? settings.delivery.tariffPvz : settings.delivery.tariffCourier),
+    tariff: from ? fromTariff : (o.deliveryTariff ?? (o.deliveryType === "PVZ" ? settings.delivery.tariffPvz : settings.delivery.tariffCourier)),
     shipmentPoint: settings.delivery.shipmentPoint,
+    from,
     pvzCode: o.cdekPvzCode,
     toCityCode: o.cdekCityCode,
     address: o.address,
     recipient: { name: o.customerName, email: o.email, phone: o.phone, tin: o.recipientTin },
     comment: o.comment,
     international: o.country !== "RU",
-    parcel: parcelFor(
-      o.items.map((i) => ({
-        weightGrams: i.product?.weightGrams ?? 300,
-        lengthCm: i.product?.lengthCm ?? 10,
-        widthCm: i.product?.widthCm ?? 10,
-        heightCm: i.product?.heightCm ?? 10,
-        quantity: i.quantity,
-      })),
-    ),
+    parcel,
     items: o.items.map((i) => ({
       name: i.name,
       sku: i.product?.sku ?? i.product?.slug ?? i.id,
@@ -754,11 +846,28 @@ export async function shipWithCdek(orderId: string, actorId: string) {
       country: i.product?.originCountry ?? null,
     })),
   });
+  // Из клуба: сразу вызываем курьера СДЭК
+  let intake: string | null = null;
+  const day = from ? pickupDay() : null;
+  if (from && day) {
+    const { createIntake } = await import("@/lib/cdek");
+    intake = await createIntake({ orderUuid: uuid, date: day, from, weight: parcel.weight, comment: `Заказ ${o.number}` }).catch((e) => {
+      console.error("[cdek] intake:", e);
+      return null;
+    });
+  }
   await db
     .update(s.order)
-    .set({ cdekOrderUuid: uuid, status: o.status === "PAID" ? "ASSEMBLING" : o.status, cdekStatus: "Отправление создано" })
+    .set({
+      cdekOrderUuid: uuid,
+      status: o.status === "PAID" ? "ASSEMBLING" : o.status,
+      cdekStatus: club ? (intake ? `Курьер СДЭК заберёт из клуба ${day?.split("-").reverse().join(".")}` : "Отправление создано — вызовите курьера в клуб в кабинете СДЭК") : "Отправление создано",
+      shipFromClubId: club?.id ?? null,
+      cdekIntakeUuid: intake,
+      pickupDate: intake ? day : null,
+    })
     .where(eq(s.order.id, o.id));
-  await auditSystem(actorId, "order.cdek_create", "order", o.id, { uuid });
+  await auditSystem(actorId, "order.cdek_create", "order", o.id, { uuid, fromClub: club?.id ?? null, intake });
 }
 
 /** Подтягивает трек-номер и статус из СДЭК. Получен — начисляем бонусы. */

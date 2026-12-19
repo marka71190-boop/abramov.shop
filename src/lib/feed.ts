@@ -4,6 +4,7 @@
  * варианты одного товара связаны group_id. Персональных данных в фиде нет.
  */
 import "server-only";
+import { siteStock } from "@/lib/site-stock";
 import { createHash } from "node:crypto";
 import { asc, eq } from "drizzle-orm";
 import { db, schema as s } from "@/db";
@@ -66,7 +67,7 @@ export async function yandexFeed() {
       const url = `${SITE.url}/product/${p.slug}${many ? `?v=${v.id}` : ""}`;
       offers.push(
         [
-          `<offer id="${xml(offerId(v))}" available="${v.stock > 0}"${many ? ` group_id="${num(p.id)}"` : ""}>`,
+          `<offer id="${xml(offerId(v))}" available="${siteStock(v, p) > 0}"${many ? ` group_id="${num(p.id)}"` : ""}>`,
           `<name>${xml(many ? `${p.name}, ${v.name}` : p.name)}</name>`,
           `<url>${xml(url)}</url>`,
           `<price>${rub(price)}</price>`,
@@ -89,7 +90,7 @@ export async function yandexFeed() {
             .map((a) => `<param name="${xml(a.name)}"${a.unit ? ` unit="${xml(a.unit)}"` : ""}>${xml(attrVals.get(p.id)!.get(a.id)!)}</param>`),
           // Заводской штрихкод (EAN-13): Яндекс по нему узнаёт товар. Свои магазинные коды (начинаются с 2) — не отправляем
           v.barcode && isEan13(v.barcode) && !v.barcode.startsWith("2") ? `<barcode>${v.barcode}</barcode>` : "",
-          `<count>${Math.max(0, v.stock)}</count>`,
+          `<count>${siteStock(v, p)}</count>`,
           `<weight>${(p.weightGrams / 1000).toFixed(3)}</weight>`,
           `<dimensions>${p.lengthCm}/${p.widthCm}/${p.heightCm}</dimensions>`,
           `</offer>`,

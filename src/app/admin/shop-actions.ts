@@ -146,6 +146,12 @@ export async function orderAction(_: ActionState, form: FormData): Promise<Actio
       case "cdek-sync":
         await syncCdek(id);
         break;
+      case "to-main": {
+        const { collectToMain } = await import("@/lib/orders");
+        await collectToMain(id, me.id);
+        revalidatePath(`/admin/orders/${id}`);
+        return { ok: "Отмечено: заказ собираем на основном складе" };
+      }
       case "transfer-paid":
       case "transfer-extend":
       case "transfer-resend": {

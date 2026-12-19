@@ -17,6 +17,8 @@ export const MOVE_TYPES: Record<string, string> = {
   POS_CANCEL: "Отмена продажи",
   POS_RETURN: "Возврат в кассе",
   TRANSFER: "Перемещение",
+  ORDER: "Заказ с сайта",
+  ORDER_CANCEL: "Отмена заказа с сайта",
   COST: "Новая закупочная цена",
 };
 

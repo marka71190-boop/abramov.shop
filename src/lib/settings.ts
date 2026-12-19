@@ -6,7 +6,9 @@ import { mergeSettings, type SiteSettings } from "@/lib/settings-defaults";
 
 export const getSettings = cache(async (): Promise<SiteSettings> => {
   const row = await db.query.setting.findFirst({ where: eq(s.setting.key, "site") });
-  return mergeSettings(row?.value);
+  const merged = mergeSettings(row?.value);
+  rememberStockMode(merged.stock.sellAnyway);
+  return merged;
 });
 
 export async function saveSettings(next: SiteSettings) {
@@ -14,4 +16,10 @@ export async function saveSettings(next: SiteSettings) {
     .insert(s.setting)
     .values({ key: "site", value: next })
     .onConflictDoUpdate({ target: s.setting.key, set: { value: next, updatedAt: new Date() } });
+  rememberStockMode(next.stock.sellAnyway);
+}
+
+/** Режим «продавать без учёта остатков» — держим в памяти процесса, чтобы витрина считала наличие без лишних запросов */
+function rememberStockMode(on: boolean) {
+  (globalThis as { __abSellAnyway?: boolean }).__abSellAnyway = !!on;
 }

@@ -9,6 +9,7 @@
  */
 import { callNameOf } from "@/lib/names";
 import "server-only";
+import { siteStock } from "@/lib/site-stock";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db, schema as s } from "@/db";
 import { unsubscribeUrl } from "@/lib/campaigns";
@@ -31,7 +32,7 @@ export async function currentPrices(productIds: string[]) {
   });
   for (const p of rows) {
     if (!isRetail(p) || (p.category && !isPublic(p.category))) continue;
-    const prices = p.variants.filter((v) => v.isActive && v.stock > 0).map((v) => v.price ?? p.price);
+    const prices = p.variants.filter((v) => v.isActive && siteStock(v, p) > 0).map((v) => v.price ?? p.price);
     if (!prices.length) continue;
     out.set(p.id, { price: Math.min(...prices), slug: p.slug, name: p.name, image: p.images[0]?.url ?? null });
   }

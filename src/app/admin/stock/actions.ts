@@ -168,7 +168,7 @@ export async function bindCodeAction(raw: { variantId: string; code: string; clu
 }
 
 const NewIn = z.object({
-  code: CodeIn,
+  code: z.preprocess((v) => (typeof v === "string" && v.trim() ? v : null), CodeIn.nullable()), // без кода — магазин даст свой штрихкод
   name: z.string().trim().min(2, "Название — хотя бы 2 буквы").max(200),
   price: z.number().int().min(0).max(100_000_000),
   categoryId: z.string().max(64).nullish(),
@@ -184,13 +184,15 @@ export async function quickProductAction(raw: unknown) {
   const { db, schema: s } = await import("@/db");
   const { eq, or } = await import("drizzle-orm");
   const { isEan13 } = await import("@/lib/barcode");
-  const busy = await db.query.productVariant.findFirst({ where: or(eq(s.productVariant.barcode, d.code), eq(s.productVariant.sku, d.code)) });
-  if (busy) return { error: "Товар с этим кодом уже есть — обновите страницу" };
+  if (d.code) {
+    const busy = await db.query.productVariant.findFirst({ where: or(eq(s.productVariant.barcode, d.code), eq(s.productVariant.sku, d.code)) });
+    if (busy) return { error: "Товар с этим кодом уже есть — обновите страницу" };
+  }
   const { slugify } = await import("@/lib/slug");
   const base = (slugify(d.name) || "tovar").slice(0, 70);
   let slug = base;
   for (let i = 2; await db.query.product.findFirst({ where: eq(s.product.slug, slug), columns: { id: true } }); i++) slug = `${base}-${i}`;
-  const ean = isEan13(d.code);
+  const ean = !!d.code && isEan13(d.code);
   const variantId = await db.transaction(async (tx) => {
     const [prod] = await tx
       .insert(s.product)
@@ -198,7 +200,7 @@ export async function quickProductAction(raw: unknown) {
       .returning({ id: s.product.id });
     const [v] = await tx
       .insert(s.productVariant)
-      .values({ productId: prod.id, name: "Основной", stock: 0, isActive: true, sortOrder: 0, ...(ean ? { barcode: d.code, sku: d.code } : { oldSku: d.code }) })
+      .values({ productId: prod.id, name: "Основной", stock: 0, isActive: true, sortOrder: 0, ...(ean ? { barcode: d.code, sku: d.code } : d.code ? { oldSku: d.code } : {}) })
       .returning({ id: s.productVariant.id, productId: s.productVariant.productId });
     return v;
   });
@@ -207,4 +209,19 @@ export async function quickProductAction(raw: unknown) {
   await audit(me.id, "product.create", "product", variantId.productId, { slug, fromReceipt: true });
   revalidatePath("/admin/catalog");
   return { ok: true as const, productId: variantId.productId, option: await optionFor(variantId.id, d.clubId ?? null) };
+}
+
+/** Продавать без учёта остатков — пока заполняют склад и клубы */
+export async function sellAnywayAction(on: boolean): Promise<MoveResult> {
+  const me = await requireAdmin("OWNER");
+  const { getSettings, saveSettings } = await import("@/lib/settings");
+  const cur = await getSettings();
+  await saveSettings({ ...cur, stock: { ...cur.stock, sellAnyway: !!on } });
+  await audit(me.id, on ? "stock.sell_anyway_on" : "stock.sell_anyway_off", "setting", "site");
+  revalidatePath("/", "layout");
+  return {
+    ok: on
+      ? "Включено: на сайте можно купить любой опубликованный товар. Наличие проверяйте сами"
+      : "Выключено: сайт снова продаёт только то, что есть на складе и в клубах",
+  };
 }

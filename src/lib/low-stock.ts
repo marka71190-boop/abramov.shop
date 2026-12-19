@@ -67,6 +67,7 @@ export interface StockRow {
   sku: string | null;
   visibility: string;
   stock: number;
+  clubStock: number; // в клубах со своим учётом
   reserved: number;
   sold30: number;
   costPrice: number | null; // закупочная цена, копейки
@@ -84,6 +85,7 @@ export async function stockReport(): Promise<StockRow[]> {
     sku: string | null;
     visibility: string;
     stock: number;
+    club_stock: number;
     reserved: number;
     sold30: number;
     cost_price: number | null;
@@ -91,7 +93,7 @@ export async function stockReport(): Promise<StockRow[]> {
   }>(sql`
     select v.id as variant_id, p.id as product_id, p.name as product, v.name as variant,
       (select count(*)::int from product_variant v2 where v2.product_id = p.id and v2.is_active) as variants,
-      coalesce(v.sku, p.sku) as sku, p.visibility::text as visibility, v.stock, v.cost_price, coalesce(v.price, p.price) as price,
+      coalesce(v.sku, p.sku) as sku, p.visibility::text as visibility, v.stock, v.club_stock, v.cost_price, coalesce(v.price, p.price) as price,
       coalesce((select sum(i.quantity) from order_item i join "order" o on o.id = i.order_id
                 where i.variant_id = v.id and o.status = 'AWAITING_PAYMENT'), 0)::int as reserved,
       coalesce((select sum(i.quantity) from order_item i join "order" o on o.id = i.order_id
@@ -111,6 +113,7 @@ export async function stockReport(): Promise<StockRow[]> {
     sku: r.sku,
     visibility: r.visibility,
     stock: Number(r.stock),
+    clubStock: Number(r.club_stock),
     reserved: Number(r.reserved),
     sold30: Number(r.sold30),
     costPrice: r.cost_price == null ? null : Number(r.cost_price),

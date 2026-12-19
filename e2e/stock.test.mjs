@@ -28,7 +28,7 @@ test("приёмка: сканы знакомого кода складываю�
   await p.click("button:has-text('Новый товар')");
   await p.getByPlaceholder("Название товара").fill("Перчатка новая E2E");
   await p.getByPlaceholder("Цена продажи, ₽").fill("990");
-  await p.click("button:has-text('Создать и добавить в приход')");
+  await p.click("button:has-text('Создать и добавить в список')");
   await p.waitForSelector("text=Перчатка новая E2E");
   await p.click("button:has-text('Провести приход')");
   await p.waitForSelector("text=Этикетки на пришедшее");

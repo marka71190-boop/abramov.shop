@@ -15,7 +15,10 @@
  *     проверка «заканчивается товар», письма «оцените покупку».
  */
 export async function register() {
-  if (process.env.NEXT_RUNTIME !== "nodejs" || process.env.DISABLE_JOBS === "true") return;
+  if (process.env.NEXT_RUNTIME !== "nodejs") return;
+  // Режим склада «продавать без учёта остатков» — в память процесса сразу при запуске
+  void import("@/lib/settings").then((m) => m.getSettings()).catch(() => null);
+  if (process.env.DISABLE_JOBS === "true") return;
   const g = globalThis as unknown as { __asJobs?: boolean };
   if (g.__asJobs) return;
   g.__asJobs = true;

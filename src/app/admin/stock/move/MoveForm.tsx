@@ -108,13 +108,14 @@ export function MoveForm({
     setScanMsg({ text: `+ ${o.name}${n ? ` — ${n} шт` : ""}`, ok: true });
     return o.name;
   };
-  useScanWedge((code) => void onCode(code), !scan && !unknown);
+  useScanWedge((code) => void onCode(code), !scan && unknown == null);
 
   /** Новый товар или привязанный код — в список вариантов и сразу в приход */
   const adopt = (o: PickOption) => {
     setOptions((os) => [o, ...os.filter((x) => x.id !== o.id)]);
     setUnknown(null);
-    add(o);
+    // Новый товар: и в приходе, и в пересчёте сразу 1 шт — поправите, если больше
+    setLines((ls) => [{ o, qty: "1", cost: "" }, ...ls.filter((l) => l.o.id !== o.id)]);
     setScanMsg({ text: `+ ${o.name} — 1 шт`, ok: true });
   };
   const upd = (i: number, patch: Partial<Line>) => setLines((ls) => ls.map((l, n) => (n === i ? { ...l, ...patch } : l)));
@@ -197,7 +198,12 @@ export function MoveForm({
           {scanMsg.text}
         </div>
       )}
-      {unknown && <UnknownCode code={unknown} options={options} clubId={clubId} categories={categories} onDone={adopt} onCancel={() => setUnknown(null)} />}
+      {kind !== "WRITE_OFF" && unknown == null && (
+        <button type="button" className="btn btn--line btn--sm" style={{ alignSelf: "flex-start" }} onClick={() => setUnknown("")}>
+          + Новый товар — его ещё нет в каталоге
+        </button>
+      )}
+      {unknown != null && <UnknownCode code={unknown} options={options} clubId={clubId} categories={categories} onDone={adopt} onCancel={() => setUnknown(null)} />}
 
       {kind === "INVENTORY" && lines.length > 15 && (
         <input className="input" type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Найти в списке: название, артикул, штрихкод" aria-label="Найти в списке" />
@@ -312,7 +318,7 @@ function UnknownCode({
   onDone: (o: PickOption) => void;
   onCancel: () => void;
 }) {
-  const [mode, setMode] = useState<"bind" | "new">("bind");
+  const [mode, setMode] = useState<"bind" | "new">(code ? "bind" : "new");
   const [name, setName] = useState("");
   const [price, setPrice] = useState("");
   const [cat, setCat] = useState("");
@@ -331,7 +337,7 @@ function UnknownCode({
       setErr("");
       const kop = toKop(price);
       if (!(kop >= 0) || !price.trim()) return setErr("Укажите цену продажи в рублях");
-      const r = await quickProductAction({ code, name, price: kop, categoryId: cat || null, clubId });
+      const r = await quickProductAction({ code: code || null, name, price: kop, categoryId: cat || null, clubId });
       if ("error" in r && r.error) return setErr(r.error);
       if ("option" in r && r.option) onDone(r.option as PickOption);
     });
@@ -340,13 +346,19 @@ function UnknownCode({
     <div className="panel stack" style={{ gap: 10, borderColor: "var(--c-gold)" }}>
       <div className="row" style={{ justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
         <b>
-          Новый код: <code>{code}</code>
+          {code ? (
+            <>
+              Новый код: <code>{code}</code>
+            </>
+          ) : (
+            "Новый товар"
+          )}
         </b>
         <button type="button" className="linklike small" onClick={onCancel}>
           Пропустить
         </button>
       </div>
-      <div className="row" style={{ gap: 6 }}>
+      <div className="row" style={{ gap: 6 }} hidden={!code}>
         <button type="button" className={`btn btn--sm ${mode === "bind" ? "btn--gold" : "btn--line"}`} onClick={() => setMode("bind")}>
           Это товар из каталога
         </button>
@@ -363,9 +375,9 @@ function UnknownCode({
         </>
       ) : (
         <div className="stack" style={{ gap: 8 }}>
-          <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Название товара" maxLength={200} autoFocus />
+          <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Название товара" aria-label="Название нового товара" maxLength={200} autoFocus />
           <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-            <input className="input" style={{ width: 160 }} inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="Цена продажи, ₽" />
+            <input className="input" style={{ width: 160 }} inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="Цена продажи, ₽" aria-label="Цена продажи нового товара" />
             {categories.length > 0 && (
               <select className="select" style={{ flex: "1 1 180px" }} value={cat} onChange={(e) => setCat(e.target.value)} aria-label="Категория">
                 <option value="">Категория — потом</option>
@@ -378,10 +390,11 @@ function UnknownCode({
             )}
           </div>
           <p className="muted small" style={{ margin: 0 }}>
-            Товар появится черновиком — на сайте его не видно, пока не добавите фото и не опубликуете. Остаток придёт с этим приходом.
+            Товар появится черновиком — на сайте его не видно, пока не добавите фото и не опубликуете. {code ? "" : "Штрихкод магазин даст свой — этикетку можно напечатать. "}Количество
+            впишете в списке ниже.
           </p>
           <button type="button" className="btn btn--gold btn--sm" style={{ alignSelf: "flex-start" }} disabled={pending || name.trim().length < 2} onClick={create}>
-            {pending ? "Создаём…" : "Создать и добавить в приход"}
+            {pending ? "Создаём…" : "Создать и добавить в список"}
           </button>
         </div>
       )}

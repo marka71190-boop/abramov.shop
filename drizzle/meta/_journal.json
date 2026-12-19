@@ -568,6 +568,20 @@
       "when": 1797438031175,
       "tag": "0080_ozon",
       "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1797682987237,
+      "tag": "0081_club_stock_site",
+      "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1797683473347,
+      "tag": "0082_order_ship_from_club",
+      "breakpoints": true
     }
   ]
 }

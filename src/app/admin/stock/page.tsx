@@ -1,7 +1,12 @@
 import Link from "next/link";
 import { num, rub } from "@/lib/format";
 import { lowStockThreshold, stockReport } from "@/lib/low-stock";
+import { getSettings } from "@/lib/settings";
 import { isDirector, requireAdmin } from "@/lib/viewer";
+import { SellAnyway } from "./SellAnyway";
+
+/** Всего: склад + клубы */
+const tot = (r: { stock: number; clubStock: number }) => Math.max(0, r.stock) + r.clubStock;
 
 const FILTERS = [
   { key: "", label: "Все" },
@@ -12,13 +17,13 @@ const FILTERS = [
 export default async function StockPage({ searchParams }: { searchParams: Promise<{ f?: string; q?: string }> }) {
   const me = await requireAdmin();
   const { f = "", q = "" } = await searchParams;
-  const [all, limit] = await Promise.all([stockReport(), lowStockThreshold()]);
+  const [all, limit, settings] = await Promise.all([stockReport(), lowStockThreshold(), getSettings()]);
   const needle = q.trim().toLowerCase();
   const rows = all
-    .filter((r) => (f === "low" ? r.stock <= Math.max(limit, 0) : f === "out" ? r.stock <= 0 : true))
+    .filter((r) => (f === "low" ? tot(r) <= Math.max(limit, 0) : f === "out" ? tot(r) <= 0 : true))
     .filter((r) => !needle || `${r.product} ${r.variant} ${r.sku ?? ""}`.toLowerCase().includes(needle));
-  const out = all.filter((r) => r.stock <= 0).length;
-  const low = all.filter((r) => r.stock > 0 && r.stock <= limit).length;
+  const out = all.filter((r) => tot(r) <= 0).length;
+  const low = all.filter((r) => tot(r) > 0 && tot(r) <= limit).length;
   const value = all.reduce((a, r) => a + (r.stock > 0 && r.costPrice != null ? r.stock * r.costPrice : 0), 0);
   const retail = all.reduce((a, r) => a + (r.stock > 0 ? r.stock * r.price : 0), 0);
   const noCost = all.filter((r) => r.stock > 0 && r.costPrice == null).length;
@@ -69,6 +74,7 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
           <Link href="/admin/stock/history">Журнал движений товара →</Link>
         </div>
       )}
+      {!isDirector(me) && <SellAnyway on={settings.stock.sellAnyway} owner={me.role === "OWNER"} />}
       <div className="stats">
         <Link href="/admin/stock?f=out" className="stat" style={{ color: "inherit", textDecoration: "none" }}>
           <div className="muted small">Закончились</div>
@@ -122,7 +128,8 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
             <tr>
               <th>Товар</th>
               <th>Артикул</th>
-              <th style={{ textAlign: "right" }}>Остаток</th>
+              <th style={{ textAlign: "right" }}>На складе</th>
+              <th style={{ textAlign: "right" }}>В клубах</th>
               <th style={{ textAlign: "right" }}>В резерве</th>
               <th style={{ textAlign: "right" }}>Закупка</th>
               <th style={{ textAlign: "right" }}>Продано за 30 дн.</th>
@@ -132,7 +139,7 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
           <tbody>
             {rows.map((r) => {
               const perDay = r.sold30 / 30;
-              const days = perDay > 0 ? Math.floor(r.stock / perDay) : null;
+              const days = perDay > 0 ? Math.floor(tot(r) / perDay) : null;
               const tone = r.stock <= 0 ? "pill--bad" : r.stock <= limit ? "pill--warn" : "";
               return (
                 <tr key={r.variantId}>
@@ -143,20 +150,21 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
                   </td>
                   <td className="small">{r.sku ?? "—"}</td>
                   <td style={{ textAlign: "right" }}>{tone ? <span className={`pill ${tone}`}>{r.stock <= 0 ? "нет" : num(r.stock)}</span> : num(r.stock)}</td>
+                  <td style={{ textAlign: "right" }}>{r.clubStock ? num(r.clubStock) : "—"}</td>
                   <td style={{ textAlign: "right" }}>{r.reserved ? num(r.reserved) : "—"}</td>
                   <td style={{ textAlign: "right" }} className="small">
                     {r.costPrice != null ? rub(r.costPrice) : <span className="muted">—</span>}
                   </td>
                   <td style={{ textAlign: "right" }}>{r.sold30 ? num(r.sold30) : "—"}</td>
                   <td style={{ textAlign: "right" }} className="small">
-                    {r.stock <= 0 ? "—" : days == null ? "продаж не было" : days > 365 ? "больше года" : `${num(days)} дн.`}
+                    {tot(r) <= 0 ? "—" : days == null ? "продаж не было" : days > 365 ? "больше года" : `${num(days)} дн.`}
                   </td>
                 </tr>
               );
             })}
             {!rows.length && (
               <tr>
-                <td colSpan={7} className="muted">
+                <td colSpan={8} className="muted">
                   {f ? "Таких товаров нет — всё в наличии" : "Товаров пока нет"}
                 </td>
               </tr>

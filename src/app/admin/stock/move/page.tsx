@@ -27,7 +27,7 @@ export default async function StockMovePage({ searchParams }: { searchParams: Pr
   const club = clubs.find((x) => x.id === c) ?? null;
   const options = await variantOptions(club?.id ?? null);
   // Для нового товара прямо из приёмки
-  const categories = kind.key === "RECEIPT" ? await db.select({ id: s.category.id, name: s.category.name }).from(s.category).orderBy(asc(s.category.name)) : [];
+  const categories = kind.key !== "WRITE_OFF" ? await db.select({ id: s.category.id, name: s.category.name }).from(s.category).orderBy(asc(s.category.name)) : [];
   return (
     <>
       <h1>{kind.title}</h1>
@@ -45,7 +45,7 @@ export default async function StockMovePage({ searchParams }: { searchParams: Pr
         <div className="row small" style={{ gap: 6, alignItems: "center" }}>
           <span className="muted">Где:</span>
           <Link href={`/admin/stock/move?t=${kind.key}`} className={`btn btn--sm ${!club ? "btn--gold" : "btn--line"}`}>
-            Склад
+            Основной склад (главный клуб)
           </Link>
           {clubs.map((x) => (
             <Link key={x.id} href={`/admin/stock/move?t=${kind.key}&c=${x.id}`} className={`btn btn--sm ${club?.id === x.id ? "btn--gold" : "btn--line"}`}>

@@ -4,6 +4,7 @@
  * Сколько полных комплектов собралось — на столько и скидка; одна единица товара идёт только в один комплект.
  */
 import "server-only";
+import { siteStock } from "@/lib/site-stock";
 import { asc, eq, inArray } from "drizzle-orm";
 import { db, schema as s } from "@/db";
 import { isPublic, isRetail } from "@/lib/visibility";
@@ -114,7 +115,7 @@ export async function bundleCards(bundles: Bundle[]): Promise<BundleCard[]> {
     for (const pid of [...new Set(b.productIds)]) {
       const p = products.find((x) => x.id === pid);
       if (!p || !isRetail(p) || (p.category && !isPublic(p.category))) break;
-      const v = p.variants.find((x) => x.isActive && x.stock > 0);
+      const v = p.variants.find((x) => x.isActive && siteStock(x, p) > 0);
       if (!v) break;
       items.push({ productId: p.id, variantId: v.id, variantIds: p.variants.filter((x) => x.isActive).map((x) => x.id), slug: p.slug, name: p.name, image: p.images[0]?.url ?? null, price: v.price ?? p.price });
     }

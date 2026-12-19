@@ -1,4 +1,5 @@
 import "server-only";
+import { siteStock } from "@/lib/site-stock";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { db, schema as s } from "@/db";
 import { publicWhere, retailWhere } from "@/lib/visibility";
@@ -31,12 +32,12 @@ export async function decorate(products: (typeof s.product.$inferSelect)[]) {
         .filter((i) => i.productId === p.id && !i.variantId)
         .slice(0, 6)
         .map((i) => i.url),
-      stock: own.reduce((a, v) => a + v.stock, 0),
+      stock: own.reduce((a, v) => a + siteStock(v, p), 0),
       // Варианты для карточки: название, наличие, цена и своё фото — чтобы не заводить отдельную карточку на каждый
       variants: own.map((v) => ({
         id: v.id,
         name: v.name,
-        stock: v.stock,
+        stock: siteStock(v, p),
         price: v.price ?? p.price,
         image: images.find((i) => i.variantId === v.id)?.url ?? null,
       })),

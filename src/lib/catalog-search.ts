@@ -5,6 +5,7 @@
  * с опечатками в раскладке и по вариантам.
  */
 import "server-only";
+import { siteStock } from "@/lib/site-stock";
 import { and, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import { db, schema as s } from "@/db";
 import { decorate } from "@/lib/catalog";
@@ -94,7 +95,7 @@ async function loadRows(fixedCategoryId?: string) {
       extra: [p.sku, cat?.name, ...own.map((v) => `${v.name} ${v.sku ?? ""}`), p.description.slice(0, 2000)].filter(Boolean).join(" "),
       categoryId: p.categoryId,
       price: prices.length ? Math.min(...prices) : p.price,
-      stock: own.reduce((a, v) => a + v.stock, 0),
+      stock: own.reduce((a, v) => a + siteStock(v, p), 0),
       createdAt: p.createdAt,
       sortOrder: p.sortOrder,
     };

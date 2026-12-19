@@ -39,7 +39,7 @@ export async function similarCues(productId: string, categoryId: string | null, 
     .innerJoin(s.attribute, eq(s.attribute.id, s.productAttribute.attributeId))
     .where(and(eq(s.productAttribute.productId, productId), eq(s.attribute.key, "weight")))
     .then((r) => Number(r[0]?.value) || null);
-  const stock = sql<number>`(select coalesce(sum(v.stock), 0) from ${s.productVariant} v where v.product_id = ${s.product.id} and v.is_active)`;
+  const stock = sql<number>`(select coalesce(sum(greatest(v.stock, 0) + v.club_stock), 0) from ${s.productVariant} v where v.product_id = ${s.product.id} and v.is_active)`;
   const w = sql<number | null>`(select pa.value::numeric from ${s.productAttribute} pa join ${s.attribute} a on a.id = pa.attribute_id where pa.product_id = ${s.product.id} and a.key = 'weight' and pa.value ~ '^[0-9]+([.][0-9]+)?$' limit 1)`;
   const rows = await db
     .select({ product: s.product, w })

@@ -3,6 +3,7 @@
  * Место в очереди — обычный товар каталога: остаток = свободные места, оплата — как у любого заказа.
  */
 import "server-only";
+import { realStock } from "@/lib/site-stock";
 import { and, asc, eq } from "drizzle-orm";
 import { db, schema as s } from "@/db";
 import { isPublic } from "@/lib/visibility";
@@ -52,12 +53,12 @@ export async function queueOffer(productId: string): Promise<QueueOffer | null> 
   });
   if (!p || !isPublic(p) || p.channel === "WHOLESALE") return null;
   const own = shopVariants(p.variants);
-  const inStock = own.filter((v) => v.stock > 0);
+  const inStock = own.filter((v) => realStock(v) > 0);
   return {
     slug: p.slug,
     name: p.name,
     price: inStock.length ? Math.min(...inStock.map((v) => v.price ?? p.price)) : p.price,
-    left: own.reduce((a, v) => a + Math.max(0, v.stock), 0),
+    left: own.reduce((a, v) => a + realStock(v), 0),
     photo: p.images[0]?.url ?? null,
     description: p.description ?? "",
   };

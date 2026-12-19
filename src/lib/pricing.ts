@@ -4,6 +4,7 @@
  * поэтому покупатель видит ровно ту сумму, которую потом заплатит.
  * Все суммы — в копейках.
  */
+import { realStock, withMode } from "@/lib/site-stock";
 import "server-only";
 import { and, asc, count, eq, inArray, ne, notInArray } from "drizzle-orm";
 import { db, schema as s } from "@/db";
@@ -180,17 +181,19 @@ async function loadLines(input: CartLineInput[], settings: SiteSettings, org: { 
       removed.push({ variantId: id, reason: org ? `«${p.name}» больше не продаётся оптом` : "Оптовые цены доступны только одобренным организациям" });
       continue;
     }
-    if (v.stock <= 0) {
+    // Наличие: склад + клубы; в режиме «без учёта остатков» — всегда есть (уникальный — 1 шт)
+    const avail = withMode(realStock(v), p, settings.stock.sellAnyway);
+    if (avail <= 0) {
       removed.push({ variantId: id, reason: `«${p.name}» закончился` });
       continue;
     }
     let qty = wanted.get(id)!;
     const minQty = opt ? Math.max(1, p.wholesaleMin) : 1;
-    if (opt && v.stock < minQty) {
+    if (opt && avail < minQty) {
       removed.push({ variantId: id, reason: `«${p.name}»: на складе меньше минимальной партии (${minQty} шт.)` });
       continue;
     }
-    const max = opt ? Math.min(v.stock, 9999) : Math.min(v.stock, settings.checkout.maxQtyPerItem);
+    const max = opt ? Math.min(avail, 9999) : Math.min(avail, settings.checkout.maxQtyPerItem);
     if (qty > max) {
       qty = max;
       adjusted.push({ variantId: id, name: p.name, qty });
@@ -213,7 +216,7 @@ async function loadLines(input: CartLineInput[], settings: SiteSettings, org: { 
       image: (p.images.find((im) => im.variantId === v.id) ?? p.images.find((im) => !im.variantId) ?? p.images[0])?.url ?? null,
       price,
       qty,
-      stock: v.stock,
+      stock: avail,
       lineTotal: price * qty,
       categoryId: p.categoryId,
       weightGrams: p.weightGrams,

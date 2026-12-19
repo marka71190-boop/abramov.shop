@@ -9,6 +9,7 @@
  *   • оплатить можно картой или по счёту (печатный счёт с QR-кодом), оплату по счёту отмечают в админке.
  */
 import "server-only";
+import { siteStock } from "@/lib/site-stock";
 import { eq } from "drizzle-orm";
 import { cache } from "react";
 import { db, schema as s } from "@/db";
@@ -138,7 +139,7 @@ export async function wholesaleCatalog() {
       categoryId: p.categoryId,
       min: Math.max(1, p.wholesaleMin),
       retail: p.channel === "BOTH" ? Math.min(...p.variants.map((v) => v.price ?? p.price)) : null,
-      variants: p.variants.map((v) => ({ id: v.id, name: v.name, price: wholesalePriceOf(p, v), stock: v.stock })),
+      variants: p.variants.map((v) => ({ id: v.id, name: v.name, price: wholesalePriceOf(p, v), stock: siteStock(v, p) })),
     }));
   const used = new Set(items.map((i) => i.categoryId));
   return { items, categories: cats.filter((c) => used.has(c.id)).map((c) => ({ id: c.id, name: c.name })) };

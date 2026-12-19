@@ -1,3 +1,4 @@
+import { clubNames, NO_STOCK } from "@/lib/site-stock";
 import { asc, inArray } from "drizzle-orm";
 import { firstNameOf } from "@/lib/names";
 import type { Metadata } from "next";
@@ -39,6 +40,7 @@ export default async function PrintOrders({ searchParams }: Props) {
   const variants = variantIds.length
     ? await db.query.productVariant.findMany({ where: inArray(s.productVariant.id, variantIds), columns: { id: true, sku: true } })
     : [];
+  const srcNames = await clubNames(orders.flatMap((o) => o.items.flatMap((i) => (i.sources ?? []).map((x) => x.clubId ?? ""))));
   const settings = await getSettings();
   const qrs = new Map(
     await Promise.all(
@@ -106,6 +108,13 @@ export default async function PrintOrders({ searchParams }: Props) {
                         <td>
                           {i.name}
                           {i.spec && <div className="small muted" style={{ whiteSpace: "pre-line" }}>{i.spec}</div>}
+                          {(i.sources ?? [])
+                            .filter((x) => x.clubId)
+                            .map((x) => (
+                              <div key={x.clubId} className="small">
+                                <b>{x.clubId === NO_STOCK ? `нет на остатке — ${x.qty} шт` : `забрать из клуба «${srcNames.get(x.clubId!) ?? "клуб"}» — ${x.qty} шт`}</b>
+                              </div>
+                            ))}
                         </td>
                         <td>{variants.find((v) => v.id === i.variantId)?.sku ?? i.product?.sku ?? "—"}</td>
                         <td className="sheet__qty">{i.quantity}</td>

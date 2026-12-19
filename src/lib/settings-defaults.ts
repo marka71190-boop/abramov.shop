@@ -54,6 +54,7 @@ export interface SiteSettings {
     leadDays: number; // «Что докупить»: сколько дней идёт поставка
     coverDays: number; // на сколько дней продаж заказывать
     salesWindowDays: number; // по продажам за сколько дней считать скорость
+    sellAnyway: boolean; // продавать без учёта остатков (пока заполняют склад): товар можно купить, даже если остатка нет
   };
   service: {
     enabled: boolean; // приём заявок в мастерскую на сайте
@@ -161,6 +162,7 @@ export const DEFAULT_SETTINGS: SiteSettings = {
     leadDays: 14,
     coverDays: 30,
     salesWindowDays: 60,
+    sellAnyway: false,
   },
   reviews: {
     requestDays: 5,

@@ -369,6 +369,7 @@ export const productVariant = pgTable("product_variant", {
   barcode: text("barcode").unique(),
   price: integer("price"), // если отличается от цены товара, копейки
   stock: integer("stock").default(0).notNull(),
+    clubStock: integer("club_stock").default(0).notNull(), // сумма по клубам со своим учётом — считает база сама (триггер на club_stock)
   supplierCode: text("supplier_code"), // код товара у поставщика (у «Фортуны» — «01851»): по нему составляем заказ
   bin: text("bin"), // ячейка на складе: «A-3» — где лежит; наклейка с QR на полке открывает её содержимое
   costPrice: integer("cost_price"), // закупочная цена за 1 шт., копейки (средняя по приходам); пусто — не указана
@@ -583,6 +584,9 @@ export const order = pgTable(
     deliveryDays: text("delivery_days"), // «2–4» — срок по расчёту СДЭК
     cdekOrderUuid: text("cdek_order_uuid"),
     cdekStatus: text("cdek_status"), // последний статус из СДЭК
+    shipFromClubId: text("ship_from_club_id").references(() => club.id, { onDelete: "set null" }), // СДЭК забирает посылку из этого клуба
+    cdekIntakeUuid: text("cdek_intake_uuid"), // заявка на курьера СДЭК (забор из клуба)
+    pickupDate: text("pickup_date"), // ГГГГ-ММ-ДД: когда курьер заберёт из клуба
     trackNumber: text("track_number"),
 
     bonusCredited: boolean("bonus_credited").default(false).notNull(), // бонусы за заказ уже начислены
@@ -617,6 +621,8 @@ export const orderItem = pgTable("order_item", {
   cueKey: text("cue_key"), // кий на заказ: код сборки (без гравировки) — чтобы «собрать такой же»
   wholesale: boolean("wholesale").default(false).notNull(), // куплено по оптовой цене
   unitCost: integer("unit_cost"), // себестоимость 1 шт. на момент заказа, копейки (для прибыли)
+  /** Откуда взят товар: [{ clubId: null — склад | id клуба, qty }]; clubId "none" — продано без остатка. Пусто — всё со склада (старые заказы) */
+  sources: jsonb("sources").$type<{ clubId: string | null; qty: number }[]>(),
 });
 
 export const orgStatusEnum = pgEnum("org_status", ["PENDING", "APPROVED", "REJECTED", "BLOCKED"]);

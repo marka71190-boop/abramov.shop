@@ -46,6 +46,7 @@ Next.js 16 · React 19 · TypeScript · PostgreSQL · Drizzle ORM · Better Auth
 | Страница Иосифа Абрамова `/iosif-abramov`: очередь на кии Терзяна (место = товар, остаток = места), коллекция киёв | `src/lib/iosif.ts`, `src/app/(shop)/iosif-abramov`, `src/app/admin/catalog/iosif` |
 | Ozon: ключ Seller API (шифруется), склад FBS, сопоставление категорий, выгрузка карточек, цены с наценкой и остатки раз в час | `src/lib/ozon.ts`, `src/app/admin/catalog/ozon` (в тестах — заглушка `OZON_API_URL`) |
 | Склад, клубы, ячейки, этикетки, «Что докупить», заказы поставщикам | `src/app/admin/stock`, `src/lib/club-stock.ts`, `src/lib/reorder.ts`, `src/lib/bins.ts` |
+| Клубы — мини-склады: сайт продаёт со склада + клубов (`product_variant.club_stock` считает триггер), заказ помнит откуда (`order_item.sources`), СДЭК забирает из клуба курьером, накладная для клуба, режим «продавать без учёта остатков» | `src/lib/site-stock.ts`, `src/lib/orders.ts` (`shipWithCdek`, `collectToMain`), `src/app/(print)/print/club-pickup` |
 | Касса, смены, зарплата кассира (процент от выручки) | `src/app/admin/pos`, `src/app/kassa`, `src/lib/pos*.ts` |
 | Заказы, ЮKassa, СДЭК, возвраты | `src/lib/orders.ts`, `src/lib/yookassa.ts`, `src/lib/cdek.ts`, `src/lib/returns.ts` |
 | Фоновые задачи (каждую минуту, час, понедельник) | `src/instrumentation.ts` |

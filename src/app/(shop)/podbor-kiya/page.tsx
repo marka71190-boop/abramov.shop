@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { siteStock } from "@/lib/site-stock";
 import { and, asc, eq, ne } from "drizzle-orm";
 import { db, schema as s } from "@/db";
 import { attrValues, listAttributes } from "@/lib/attributes";
@@ -33,7 +34,7 @@ async function quizProducts(): Promise<QuizProduct[]> {
   const isCue = await cueMatcher();
   const list = rows.filter((r) => {
     if (r.category && !isPublic(r.category)) return false;
-    if (!r.variants.some((v) => v.stock > 0)) return false;
+    if (!r.variants.some((v) => siteStock(v, r) > 0)) return false;
     return isCue(r);
   });
   const ratings = await ratingsFor(list.map((r) => r.id));
@@ -42,7 +43,7 @@ async function quizProducts(): Promise<QuizProduct[]> {
     return v != null && Number.isFinite(Number(v)) ? Number(v) : null;
   };
   return list.map((r) => {
-    const inStock = r.variants.filter((v) => v.stock > 0);
+    const inStock = r.variants.filter((v) => siteStock(v, r) > 0);
     return {
       id: r.id,
       slug: r.slug,

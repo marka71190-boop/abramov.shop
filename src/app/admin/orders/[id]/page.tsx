@@ -53,6 +53,11 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
     o.giftCardAmount > 0 ? db.query.giftCardUse.findMany({ where: eq(s.giftCardUse.orderId, o.id), with: { giftCard: true } }) : Promise.resolve([]),
   ]);
   const st = orderStatus(o.status, o.deliveryType);
+  // Откуда собирать: склад, клуб или «нет на остатке»
+  const { clubNames, NO_STOCK } = await import("@/lib/site-stock");
+  const srcNames = await clubNames(o.items.flatMap((i) => (i.sources ?? []).map((x) => x.clubId ?? "")));
+  const whereFrom = (src: { clubId: string | null; qty: number }[] | null) =>
+    (src ?? []).filter((x) => x.clubId).map((x) => ({ text: x.clubId === NO_STOCK ? "нет на остатке" : `забрать из клуба «${srcNames.get(x.clubId!) ?? "клуб"}»`, qty: x.qty, none: x.clubId === NO_STOCK }));
   const paid = ["PAID", "ASSEMBLING", "SHIPPED", "DELIVERED"].includes(o.status);
 
   return (
@@ -99,6 +104,17 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
         testPay={!yookassaEnabled()}
         paid={paid}
         owner={me.role === "OWNER"}
+        where={await (async () => {
+          const { orderSources } = await import("@/lib/orders");
+          const w = orderSources(o.items);
+          const fromName = o.shipFromClubId ? ((await clubNames([o.shipFromClubId])).get(o.shipFromClubId) ?? "клуб") : null;
+          return {
+            clubs: w.clubs.map((c) => srcNames.get(c) ?? "клуб"),
+            main: w.main,
+            missing: w.missing,
+            shipFrom: fromName ? { name: fromName, day: o.pickupDate ? o.pickupDate.split("-").reverse().join(".") : null, intake: !!o.cdekIntakeUuid } : null,
+          };
+        })()}
       />
 
       {o.country !== "RU" &&
@@ -230,6 +246,13 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
                     {i.name}
                     {i.wholesale && <span className="pill pill--warn" style={{ marginLeft: 6 }}>опт</span>}
                     {i.spec && <div className="small muted" style={{ whiteSpace: "pre-line" }}>{i.spec}</div>}
+                    {whereFrom(i.sources).map((w) => (
+                      <div key={w.text} className="small" data-source>
+                        <span className={`pill ${w.none ? "pill--bad" : "pill--warn"}`}>
+                          {w.text} — {w.qty} шт
+                        </span>
+                      </div>
+                    ))}
                     {/* Паспорт кия: у кия на заказ и у киёв из каталога, когда заказ оплачен */}
                     {(i.spec || /(^|[\s«"])ки[йи]([\s»",]|$)/i.test(i.name)) &&
                       ["PAID", "ASSEMBLING", "SHIPPED", "DELIVERED"].includes(o.status) &&

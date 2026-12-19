@@ -3,6 +3,7 @@
  * Кии добавляют и убирают в админке; карточки товаров остаются в каталоге как были.
  */
 import "server-only";
+import { siteStock } from "@/lib/site-stock";
 import { and, asc, eq, inArray, ne } from "drizzle-orm";
 import { db, schema as s } from "@/db";
 import { attrValues, formatAttr, listAttributes } from "@/lib/attributes";
@@ -77,7 +78,7 @@ export async function vitrinaCues(vitrinaId: string, publicOnly: boolean | "coll
   const specAttrs = SPEC_KEYS.map((k) => attrs.find((a) => a.key === k)).filter((a): a is NonNullable<typeof a> => !!a);
   return list.map((p) => {
     const own = shopVariants(variants.filter((v) => v.productId === p.id));
-    const inStock = own.filter((v) => v.stock > 0);
+    const inStock = own.filter((v) => siteStock(v, p) > 0);
     const general = images.filter((i) => i.productId === p.id && !i.variantId);
     const photos = (general.length ? general : images.filter((i) => i.productId === p.id)).map((i) => ({ url: i.url, alt: i.alt || p.name }));
     const v = vals.get(p.id);
@@ -87,7 +88,7 @@ export async function vitrinaCues(vitrinaId: string, publicOnly: boolean | "coll
       name: p.name,
       price: inStock.length ? Math.min(...inStock.map((x) => x.price ?? p.price)) : p.price,
       oldPrice: p.oldPrice,
-      stock: own.reduce((a, x) => a + x.stock, 0),
+      stock: own.reduce((a, x) => a + siteStock(x, p), 0),
       photos,
       specs: specAttrs.filter((a) => v?.has(a.id)).map((a) => ({ name: a.name, value: formatAttr(a, v!.get(a.id)!) })),
       description: p.description ?? "",

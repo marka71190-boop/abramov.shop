@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { siteStock } from "@/lib/site-stock";
 import Link from "next/link";
 import { FavoriteButton } from "@/components/product/FavoriteButton";
 import { ProductView } from "@/components/product/ProductView";
@@ -72,11 +73,11 @@ export default async function ProductPage({ params, searchParams }: Props) {
   // Товар из скрытой категории тоже не показываем покупателям
   if (p.category && !isPublic(p.category) && !admin && preview !== p.previewToken) notFound();
 
-  const stock = p.variants.reduce((a, v) => a + v.stock, 0);
+  const stock = p.variants.reduce((a, v) => a + siteStock(v, p), 0);
   const settings = await getSettings();
   const dims = await imageDims(p.images.map((i) => i.url));
   const gallery = p.images.map((i) => ({ url: i.url, alt: i.alt || p.name, variantId: i.variantId, w: dims.get(i.url)?.w ?? null, h: dims.get(i.url)?.h ?? null }));
-  const variants = p.variants.map((v) => ({ id: v.id, name: v.name, price: v.price ?? p.price, stock: v.stock, description: v.description }));
+  const variants = p.variants.map((v) => ({ id: v.id, name: v.name, price: v.price ?? p.price, stock: siteStock(v, p), description: v.description }));
   // Вариант из ссылки (?v=…), иначе первый в наличии
   const initialVariant = variants.find((v) => v.id === wanted) ?? variants.find((v) => v.stock > 0) ?? variants[0];
   const [questions, myQuestions] = await Promise.all([publicQuestions(p.id), viewer ? myPendingQuestions(viewer.id, p.id) : Promise.resolve([])]);

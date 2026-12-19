@@ -193,9 +193,9 @@ export async function calculate(p: { fromCityCode: number; toCityCode: number; t
 
 /**
  * Самый дешёвый тариф СДЭК для направления — когда основной тариф туда не работает (заказы за рубеж).
- * mode: 4 — склад-склад (пункт выдачи), 3 — склад-дверь (курьер).
+ * mode: 4 — склад-склад (пункт выдачи), 3 — склад-дверь (курьер); из клуба курьером: 2 — дверь-склад, 1 — дверь-дверь.
  */
-export async function calculateBest(p: { fromCityCode: number; toCityCode: number; mode: 3 | 4; parcel: Parcel; declared?: number }): Promise<CdekQuote & { tariff: number }> {
+export async function calculateBest(p: { fromCityCode: number; toCityCode: number; mode: 1 | 2 | 3 | 4; parcel: Parcel; declared?: number }): Promise<CdekQuote & { tariff: number }> {
   const key = "best:" + JSON.stringify(p);
   const hit = quoteCache.get(key) as { at: number; quote: CdekQuote & { tariff: number } } | undefined;
   if (hit && Date.now() - hit.at < 600_000) return hit.quote;
@@ -233,13 +233,16 @@ export async function createShipment(p: {
   items: { name: string; sku: string; price: number; weight: number; quantity: number; nameEn?: string | null; country?: string | null }[];
   /** Международное отправление: данные для таможни */
   international?: boolean;
+  /** Забор курьером СДЭК с адреса (клуба) вместо сдачи в ПВЗ: тариф должен быть «от двери» */
+  from?: { cityCode: number; address: string; contact: string; phone: string } | null;
 }): Promise<string> {
   const body: Record<string, unknown> = {
     type: 1, // интернет-магазин
     number: p.number,
     tariff_code: p.tariff,
-    shipment_point: p.shipmentPoint,
-    sender: { company: SELLER.name },
+    ...(p.from
+      ? { from_location: { code: p.from.cityCode, address: p.from.address.slice(0, 255) }, sender: { company: SELLER.name, name: p.from.contact.slice(0, 255), phones: [{ number: p.from.phone.replace(/[^\d+]/g, "") }] } }
+      : { shipment_point: p.shipmentPoint, sender: { company: SELLER.name } }),
     recipient: {
       name: p.recipient.name,
       email: p.recipient.email,
@@ -275,6 +278,36 @@ export async function createShipment(p: {
   else body.to_location = { code: p.toCityCode, address: p.address };
   const data = await api<{ entity?: { uuid: string } }>("/orders", { method: "POST", body });
   if (!data.entity?.uuid) throw new Error("СДЭК не вернул номер отправления");
+  return data.entity.uuid;
+}
+
+/**
+ * Заявка на курьера: СДЭК приедет за посылкой по адресу (клуб). date — ГГГГ-ММ-ДД.
+ * Возвращает номер заявки.
+ */
+export async function createIntake(p: {
+  orderUuid: string;
+  date: string;
+  from: { cityCode: number; address: string; contact: string; phone: string };
+  weight: number;
+  comment?: string;
+}): Promise<string> {
+  const data = await api<{ entity?: { uuid: string } }>("/intakes", {
+    method: "POST",
+    body: {
+      order_uuid: p.orderUuid,
+      intake_date: p.date,
+      intake_time_from: "11:00",
+      intake_time_to: "20:00",
+      name: "Бильярдные товары",
+      weight: p.weight,
+      comment: (p.comment ?? "").slice(0, 255),
+      need_call: false,
+      sender: { company: SELLER.name, name: p.from.contact.slice(0, 255), phones: [{ number: p.from.phone.replace(/[^\d+]/g, "") }] },
+      from_location: { code: p.from.cityCode, address: p.from.address.slice(0, 255) },
+    },
+  });
+  if (!data.entity?.uuid) throw new Error("СДЭК не принял заявку на курьера");
   return data.entity.uuid;
 }
 
